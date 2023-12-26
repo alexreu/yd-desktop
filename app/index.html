@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'">
+    <title>YD - AlexDevLab</title>
+  </head>
+  <body>
+    <h1>Youtube Downloader Desktop</h1>
+    <div>
+        Nous utilisons Node.js <span id="node-version"></span>,
+        Chromium <span id="chrome-version"></span>,
+        et Electron <span id="electron-version"></span>.
+    </div>
+    <div>
+        <label for="downloadUrl">Video / Playlist url</label>
+        <input id="downloadUrl" name="url" type="url" />
+        <button type="button" id="downloadButton">Télécharger</button>
+    </div>
+  </body>
+</html>
