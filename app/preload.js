@@ -13,10 +13,22 @@ window.addEventListener('DOMContentLoaded', () => {
 
      document.getElementById("downloadButton").addEventListener("click", () => {
         const downloadUrl = document.getElementById("downloadUrl").value;
-        const user = os.userInfo().username;
+        const username = os.userInfo().username;
 
-        console.log(user);
+        console.log(username);
 
-        spawn("cmd.exe")
+        exec("cd C:\/users\/"+username+"\/Music/download", (error, stdout, stderr) => {
+            if (error) {
+                console.log(`[ERROR] openCashDrawer: ${error.message}`);
+                return;
+            }
+            
+            if (stderr) {
+                console.log(`[STDERROR] openCashDrawer: ${stderr}`);
+                return;
+            }
+        
+            console.log(`openCashDrawer: ${stdout}`); // Output response from the terminal
+            });
      })
 })
