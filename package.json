@@ -10,7 +10,8 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "electron": "^28.1.0"
+    "electron": "^28.1.0",
+    "electron-packager": "^17.1.2"
   },
   "dependencies": {
     "electron-dl": "^3.5.1",

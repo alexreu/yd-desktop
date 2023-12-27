@@ -17,7 +17,6 @@ const createWindow = () => {
   });
 
   win.loadFile("./app/index.html");
-  win.webContents.openDevTools();
 
   ipcMain.on("download", (event, info) => {
     download(BrowserWindow.getFocusedWindow(), info.url, info.properties).then(
