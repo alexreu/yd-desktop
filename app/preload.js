@@ -1,7 +1,7 @@
 const os = require("os");
 const fs = require("fs");
 
-const { exec, spawn } = require("node:child_process");
+const { exec } = require("node:child_process");
 const { ipcRenderer } = require("electron");
 
 const initDownloadDirectory = async (
@@ -81,7 +81,16 @@ window.addEventListener("DOMContentLoaded", () => {
   const ydDownloadUrl =
     "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 
+  let isValidUrl = false;
+
+  const downloadButton = document.getElementById("downloadButton");
+  const fieldError = document.getElementById("fieldError");
+
   checkDownloadDirectory(archiveFilePath, executableFilePath);
+
+  if (isValidUrl) {
+    downloadButton.removeAttribute("disabled");
+  }
 
   document
     .getElementById("initDirectoryButton")
@@ -101,18 +110,42 @@ window.addEventListener("DOMContentLoaded", () => {
       );
     });
 
+  document.getElementById("downloadUrl").addEventListener("input", (e) => {
+    const inputValue = e.target.value;
+    var videoUrlPattern =
+      /^(https?:\/\/)?(www\.)?youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})$/;
+    var playlistUrlPattern =
+      /^(https?:\/\/)?(www\.)?youtube\.com\/playlist\?list=([a-zA-Z0-9_-]+)$/;
+
+    isValidUrl =
+      videoUrlPattern.test(inputValue) || playlistUrlPattern.test(inputValue);
+
+    if (!isValidUrl) {
+      fieldError.classList.remove("hidden");
+      fieldError.innerText = "Url non valide.";
+    } else {
+      fieldError.classList.add("hidden");
+      downloadButton.removeAttribute("disabled");
+    }
+  });
+
   document.getElementById("downloadButton").addEventListener("click", (e) => {
     const downloadUrl = document.getElementById("downloadUrl").value;
     const audioFormat = document.querySelector(
       "input[name=format]:checked"
     ).value;
     const downloadCommand = `config\\yt-dlp.exe --verbose --download-archive config/archive.txt --mark-watched --ignore-error -x --audio-quality 0 --ffmpeg-location C:/Users/${username}/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe/ffmpeg-6.1-full_build/bin --audio-format ${audioFormat} "${downloadUrl}"`;
-    const outputElement = document.getElementById("terminalOutputContent");
+    const outputElement = document.getElementById("terminalOutput");
     const downloadButtonLoader = document.getElementById(
       "downloadButtonLoader"
     );
 
+    const scrollOutputToBottom = () => {
+      outputElement.scrollTop = outputElement.scrollHeight;
+    };
+
     outputElement.innerHTML = "";
+
     e.target.setAttribute("disabled", "");
     downloadButtonLoader.classList.remove("hidden");
 
@@ -120,15 +153,18 @@ window.addEventListener("DOMContentLoaded", () => {
 
     dl.stderr.on("data", (data) => {
       outputElement.innerHTML += `${data.toString()} <br />`;
+      scrollOutputToBottom();
     });
 
     dl.stdout.on("data", (data) => {
-      outputElement.scrollIntoView(false);
       outputElement.innerHTML += `${data.toString()} <br />`;
+      scrollOutputToBottom();
     });
 
     dl.on("exit", (code) => {
       outputElement.innerHTML += `Process exited with code : ${code.toString()} <br />`;
+      outputElement.innerHTML += "<b>Téléchargement terminé.</b>";
+      scrollOutputToBottom();
       downloadButtonLoader.classList.add("hidden");
       e.target.removeAttribute("disabled");
     });

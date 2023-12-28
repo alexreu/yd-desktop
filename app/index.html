@@ -27,42 +27,46 @@
     </h1>
     <div class="flex flex-col gap-4">
       <ul>
-        <li>
+        <li class="font-semibold">
           archive file :
-          <span id="archiveFileStatus" class="text-red-600">None</span>
+          <span id="archiveFileStatus" class="text-red-600">Not Found</span>
         </li>
-        <li>
+        <li class="font-semibold">
           executable file :
-          <span id="executableFileStatus" class="text-red-600">None</span>
+          <span id="executableFileStatus" class="text-red-600">Not Found</span>
         </li>
       </ul>
-      <div>
-        <button
-          type="button"
-          id="initDirectoryButton"
-          class="inline-flex items-center gap-2 text-md bg-sky-800 text-white py-2 px-4 rounded-lg disabled:opacity-75 hover:-translate-y-1 transition-all ease-in-out duration-200"
+
+      <button
+        type="button"
+        id="initDirectoryButton"
+        class="inline-flex items-center gap-2 w-fit text-md bg-sky-800 text-white py-2 px-4 rounded-lg disabled:opacity-75 hover:-translate-y-1 transition-all ease-in-out duration-200"
+      >
+        Initialiser
+        <span
+          id="initButtonLoader"
+          class="animate-spin hidden material-symbols-outlined"
         >
-          Initialiser
-          <span
-            id="initButtonLoader"
-            class="animate-spin hidden material-symbols-outlined"
-          >
-            progress_activity
-          </span>
-        </button>
-      </div>
+          progress_activity
+        </span>
+      </button>
     </div>
-    <!-- <div class="flex flex-col">
-        Nous utilisons Node.js <span id="node-version"></span>,
-        Chromium <span id="chrome-version"></span>,
-        et Electron <span id="electron-version"></span>.
-    </div> -->
+
     <div class="flex flex-col gap-4">
       <div class="flex flex-col">
-        <label for="downloadUrl" class="font-semibold"
-          >Youtube Video / Playlist url</label
-        >
+        <div class="flex items-center gap-2">
+          <label for="downloadUrl" class="font-semibold"
+            >Youtube Video / Playlist url</label
+          >
+          <span class="text-xs font-semibold text-red-700"
+            >(Champ obligatoire)</span
+          >
+        </div>
         <input class="p-1" id="downloadUrl" name="text" type="url" />
+        <span
+          id="fieldError"
+          class="hidden text-xs font-semibold text-red-700"
+        ></span>
       </div>
       <div>
         <div>
@@ -86,9 +90,10 @@
       </div>
       <div>
         <button
-          class="inline-flex items-center justify-center gap-1 bg-green-800 text-white py-2 px-4 rounded-lg disabled:opacity-75 hover:-translate-y-1 transition-all ease-in-out duration-200"
+          class="inline-flex items-center justify-center gap-1 bg-green-800 text-white py-2 px-4 rounded-lg disabled:opacity-65 enabled:hover:-translate-y-1 transition-all ease-in-out duration-200 disabled:hover:cursor-not-allowed"
           type="button"
           id="downloadButton"
+          disabled
         >
           Télécharger
           <span
@@ -100,9 +105,9 @@
         </button>
       </div>
     </div>
-    <div id="terminalOutput" class="h-72 leading-relaxed overflow-auto">
-      <div id="terminalOutputContent"></div>
-      <div id="anchor"></div>
-    </div>
+    <div
+      id="terminalOutput"
+      class="h-72 leading-relaxed overflow-auto break-words"
+    ></div>
   </body>
 </html>
