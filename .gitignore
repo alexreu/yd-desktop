@@ -1,3 +1,7 @@
 node_modules/
 .idea
 .DS_Store
+resources/ffmpeg/*
+!resources/ffmpeg/.gitkeep
+release/
+build/certificate.pfx

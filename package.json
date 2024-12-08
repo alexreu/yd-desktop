@@ -4,17 +4,110 @@
   "description": "Youtube sounds dowloader desktop app",
   "main": "./app/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "electron ."
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "electron:dev": "concurrently \"vite\" \"electron .\"",
+    "postinstall": "node scripts/download-ffmpeg.js",
+    "build:vite": "tsc && vite build",
+    "build:mac": "npm run build:vite && electron-builder --mac",
+    "build:dmg": "npm run build:vite && electron-builder --mac dmg",
+    "build:universal": "npm run build:vite && electron-builder --mac --universal",
+    "build:win": "npm run build:vite && electron-builder --win",
+    "build:win-portable": "npm run build:vite && electron-builder --win portable",
+    "build:all": "npm run build:vite && electron-builder -mw"
   },
   "author": "",
   "license": "MIT",
   "devDependencies": {
     "@electron/packager": "^18.3.2",
-    "electron": "^28.1.0"
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.0",
+    "electron": "^28.1.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.16",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11"
   },
   "dependencies": {
+    "@electron/remote": "^2.1.2",
+    "@emotion/react": "^11.x.x",
+    "@emotion/styled": "^11.x.x",
+    "antd": "^5.22.3",
     "electron-dl": "^3.5.1",
-    "electron-reload": "^2.0.0-alpha.1"
+    "electron-reload": "^2.0.0-alpha.1",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "build": {
+    "appId": "com.alexdevlab.yd",
+    "productName": "Youtube Sounds Downloader",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "app/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/ffmpeg/${os}",
+        "to": "ffmpeg",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Youtube Sounds Downloader"
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}.${ext}"
+    }
   }
 }
