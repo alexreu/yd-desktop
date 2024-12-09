@@ -5,6 +5,7 @@ import { FFmpegVersion } from "./ffmpeg-version";
 declare global {
   interface Window {
     electronAPI: {
+      [x: string]: any;
       getAppPath: () => string;
       platform: () => NodeJS.Platform;
       getHomedir: () => string;
