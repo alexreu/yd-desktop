@@ -1,0 +1,165 @@
+const { createWriteStream, existsSync } = require("fs");
+const { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } = require("fs/promises");
+const { get } = require("https");
+const { tmpdir } = require("os");
+const { basename, join } = require("path");
+const { execFileSync } = require("child_process");
+
+const currentPlatformKey = () => `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`;
+const executableName = (name, targetKey) => (targetKey.startsWith("win32") ? `${name}.exe` : name);
+
+const getJson = (url) =>
+  new Promise((resolve, reject) => {
+    get(
+      url,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "YD-Desktop-App",
+        },
+      },
+      (response) => {
+        let data = "";
+        response.on("data", (chunk) => {
+          data += chunk;
+        });
+        response.on("end", () => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    ).on("error", reject);
+  });
+
+const request = (url, redirects = 0) =>
+  new Promise((resolve, reject) => {
+    get(url, { headers: { "User-Agent": "YD-Desktop-App" } }, (response) => {
+      const location = response.headers.location;
+      if (location && [301, 302, 303, 307, 308].includes(response.statusCode || 0)) {
+        if (redirects > 5) reject(new Error("Too many redirects"));
+        else resolve(request(new URL(location, url).toString(), redirects + 1));
+        return;
+      }
+      if ((response.statusCode || 500) >= 400) {
+        reject(new Error(`HTTP ${response.statusCode} while downloading ${url}`));
+        return;
+      }
+      resolve(response);
+    }).on("error", reject);
+  });
+
+const downloadFile = async (url, outputPath) => {
+  await mkdir(join(outputPath, ".."), { recursive: true });
+  const stream = await request(url);
+  await new Promise((resolve, reject) => {
+    const file = createWriteStream(outputPath);
+    stream.pipe(file);
+    file.on("finish", () => file.close(resolve));
+    file.on("error", reject);
+  });
+};
+
+const findAsset = (release, predicates) => {
+  const asset = release.assets.find((candidate) => predicates.every((predicate) => predicate(candidate)));
+  if (!asset) throw new Error(`No matching asset found in ${release.tag_name}`);
+  return asset;
+};
+
+const getYtDlpDownload = async (targetKey) => {
+  const release = await getJson("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
+  const assetName = targetKey.startsWith("win32") ? "yt-dlp.exe" : targetKey.startsWith("darwin") ? "yt-dlp_macos" : "yt-dlp_linux";
+  const asset = findAsset(release, [(candidate) => candidate.name === assetName]);
+  return { name: "yt-dlp", version: release.tag_name, url: asset.browser_download_url, archive: false, executable: executableName("yt-dlp", targetKey) };
+};
+
+const getFfmpegDownload = async (targetKey) => {
+  if (targetKey.startsWith("darwin")) {
+    return { name: "ffmpeg", version: "evermeet-stable", url: "https://evermeet.cx/ffmpeg/getrelease/zip", archive: true, executable: executableName("ffmpeg", targetKey), hint: "ffmpeg" };
+  }
+  const release = await getJson("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest");
+  const asset = targetKey.startsWith("win32")
+    ? findAsset(release, [(candidate) => candidate.name.includes("win64"), (candidate) => candidate.name.includes("gpl"), (candidate) => candidate.name.endsWith(".zip")])
+    : findAsset(release, [(candidate) => candidate.name.includes("linux64"), (candidate) => candidate.name.includes("gpl"), (candidate) => candidate.name.endsWith(".tar.xz")]);
+  return { name: "ffmpeg", version: release.tag_name, url: asset.browser_download_url, archive: true, executable: executableName("ffmpeg", targetKey), hint: executableName("ffmpeg", targetKey) };
+};
+
+const findExecutable = (directory, hint) => {
+  const { readdirSync, statSync } = require("fs");
+  for (const entry of readdirSync(directory)) {
+    const fullPath = join(directory, entry);
+    const stat = statSync(fullPath);
+    if (stat.isDirectory()) {
+      try {
+        return findExecutable(fullPath, hint);
+      } catch (_) {
+        continue;
+      }
+    }
+    if (entry === hint) return fullPath;
+  }
+  throw new Error(`Unable to find ${hint}`);
+};
+
+const extractArchive = (archivePath, outputDirectory) => {
+  if (archivePath.endsWith(".zip")) {
+    if (process.platform === "win32") {
+      execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${outputDirectory}' -Force`]);
+      return;
+    }
+    execFileSync("unzip", ["-o", archivePath, "-d", outputDirectory], { stdio: "ignore" });
+    return;
+  }
+  execFileSync("tar", ["-xf", archivePath, "-C", outputDirectory], { stdio: "ignore" });
+};
+
+const installTool = async (download, targetDirectory, manifest) => {
+  await mkdir(targetDirectory, { recursive: true });
+  const destinationPath = join(targetDirectory, download.executable);
+  if (existsSync(destinationPath) && manifest.tools[download.name]?.version === download.version) return;
+
+  const tempDirectory = await mkdtemp(join(tmpdir(), "yd-tools-"));
+  const downloadedFileName = download.archive
+    ? `${download.name}.${download.url.includes("zip") ? "zip" : "tar.xz"}`
+    : basename(download.url.split("?")[0]) || download.executable;
+  const downloadedPath = join(tempDirectory, downloadedFileName);
+
+  try {
+    console.log(`Downloading ${download.name} ${download.version}...`);
+    await downloadFile(download.url, downloadedPath);
+    const sourcePath = download.archive
+      ? (() => {
+          const extractDirectory = join(tempDirectory, "extract");
+          extractArchive(downloadedPath, extractDirectory);
+          return findExecutable(extractDirectory, download.hint);
+        })()
+      : downloadedPath;
+
+    await copyFile(sourcePath, destinationPath);
+    if (process.platform !== "win32") await chmod(destinationPath, 0o755);
+    manifest.tools[download.name] = { version: download.version, executable: download.executable };
+  } finally {
+    await rm(tempDirectory, { recursive: true, force: true });
+  }
+};
+
+const main = async () => {
+  const targetKeys = process.argv.slice(2).filter((value) => value !== "--");
+  const targets = targetKeys.length > 0 ? targetKeys : [currentPlatformKey()];
+
+  for (const targetKey of targets) {
+    const targetDirectory = join(__dirname, "..", "resources", "tools", targetKey);
+    const manifest = { tools: {} };
+    await installTool(await getYtDlpDownload(targetKey), targetDirectory, manifest);
+    await installTool(await getFfmpegDownload(targetKey), targetDirectory, manifest);
+    await writeFile(join(targetDirectory, "manifest.json"), JSON.stringify(manifest, null, 2));
+    console.log(`Tools installed in ${targetDirectory}`);
+  }
+};
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

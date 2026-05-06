@@ -1,7 +1,10 @@
 node_modules/
+dist/
+dist-electron/
 .idea
 .DS_Store
 resources/ffmpeg/*
 !resources/ffmpeg/.gitkeep
+resources/tools/*
 release/
 build/certificate.pfx

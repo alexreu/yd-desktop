@@ -1,0 +1,98 @@
+import { app, BrowserWindow, shell, session } from "electron";
+import { join } from "path";
+import { registerDialogIpc } from "./ipc/dialogs";
+import { registerDownloadIpc } from "./ipc/downloads";
+import { registerHistoryIpc } from "./ipc/history";
+import { registerPreferencesIpc } from "./ipc/preferences";
+import { registerToolsIpc } from "./ipc/tools";
+
+const isDev = !app.isPackaged;
+
+const getRendererUrl = () => process.env.ELECTRON_RENDERER_URL ?? "http://localhost:5173";
+
+const installCsp = () => {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const devPolicy = [
+      "default-src 'self' http://localhost:5173 ws://localhost:5173",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: https:",
+      "connect-src 'self' http://localhost:5173 ws://localhost:5173",
+    ].join("; ");
+
+    const prodPolicy = [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: https:",
+      "connect-src 'self'",
+    ].join("; ");
+
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        "Content-Security-Policy": [isDev ? devPolicy : prodPolicy],
+      },
+    });
+  });
+};
+
+const createWindow = async () => {
+  const window = new BrowserWindow({
+    width: 1200,
+    height: 820,
+    minWidth: 920,
+    minHeight: 680,
+    title: "Youtube Sounds Downloader",
+    backgroundColor: "#09090b",
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: false,
+      preload: join(__dirname, "../preload/index.js"),
+    },
+  });
+
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  window.webContents.on("will-navigate", (event, url) => {
+    const allowedUrl = isDev ? getRendererUrl() : `file://${join(__dirname, "../../dist/index.html")}`;
+    if (!url.startsWith(allowedUrl)) {
+      event.preventDefault();
+    }
+  });
+
+  registerDialogIpc();
+  registerPreferencesIpc();
+  registerHistoryIpc();
+  registerToolsIpc();
+  registerDownloadIpc(window);
+
+  if (isDev) {
+    await window.loadURL(getRendererUrl());
+    window.webContents.openDevTools({ mode: "detach" });
+    return;
+  }
+
+  await window.loadFile(join(__dirname, "../../dist/index.html"));
+};
+
+app.whenReady().then(async () => {
+  installCsp();
+  await createWindow();
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createWindow();
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

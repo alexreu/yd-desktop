@@ -1,0 +1,17 @@
+export const ipcChannels = {
+  selectOutputDirectory: "dialog:select-output-directory",
+  getDefaultOutputDirectory: "dialog:get-default-output-directory",
+  openPath: "shell:open-path",
+  analyzeUrl: "download:analyze-url",
+  downloadAudio: "download:audio",
+  cancelDownload: "download:cancel",
+  downloadProgress: "download:progress",
+  downloadComplete: "download:complete",
+  downloadError: "download:error",
+  checkToolsStatus: "tools:check-status",
+  updateTools: "tools:update",
+  getPreferences: "preferences:get",
+  updatePreferences: "preferences:update",
+  getDownloadHistory: "history:get",
+  clearDownloadHistory: "history:clear",
+} as const;
