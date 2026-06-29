@@ -1,8 +1,9 @@
 {
   "name": "yd-desktop-app",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Youtube sounds downloader desktop app",
   "main": "./dist-electron/main/index.js",
+  "packageManager": "pnpm@10.30.0",
   "scripts": {
     "dev": "electron-vite dev",
     "preview": "electron-vite preview",
