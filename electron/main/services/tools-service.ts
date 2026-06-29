@@ -6,8 +6,10 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import type { ToolName, ToolStatus, UpdateToolsResult, ToolsStatus } from "../../shared/types";
 import { downloadFile } from "./download-file";
-import { getBundledToolsDirectory, getUserToolsDirectory } from "./path-service";
-import { getLatestToolDownloads, type ToolDownload } from "./tool-metadata-service";
+import { getBundledToolsDirectory, getUserToolsDirectory, resolvePython3 } from "./path-service";
+import { getLatestToolDownloads, getLatestYtDlpZipappUrl, type ToolDownload } from "./tool-metadata-service";
+
+export const YT_DLP_ZIPAPP_NAME = "yt-dlp.pyz";
 
 const execFileAsync = promisify(execFile);
 
@@ -48,6 +50,40 @@ export const getToolPath = async (tool: ToolName) => {
   const userPath = await getToolPathFrom(getUserToolsDirectory(), tool);
   if (userPath) return userPath;
   return getToolPathFrom(getBundledToolsDirectory(), tool);
+};
+
+const getYtDlpZipappPath = (): string | null => {
+  for (const directory of [getUserToolsDirectory(), getBundledToolsDirectory()]) {
+    const candidate = join(directory, YT_DLP_ZIPAPP_NAME);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+};
+
+export type YtDlpInvocation = { command: string; baseArgs: string[] };
+
+/**
+ * Pick the fastest available way to run yt-dlp:
+ * 1. python3 + bundled zipapp (~1s cold start), when a python3 interpreter exists.
+ * 2. The standalone binary as a self-contained fallback (slower cold start on macOS).
+ */
+export const getYtDlpInvocation = async (): Promise<YtDlpInvocation | null> => {
+  const python = resolvePython3();
+  if (python) {
+    const zipapp = getYtDlpZipappPath();
+    if (zipapp) return { command: python, baseArgs: [zipapp] };
+  }
+
+  const standalone = await getToolPath("yt-dlp");
+  if (standalone) return { command: standalone, baseArgs: [] };
+
+  return null;
+};
+
+const installYtDlpZipapp = async (targetDirectory: string) => {
+  const url = await getLatestYtDlpZipappUrl();
+  if (!url) return;
+  await downloadFile(url, join(targetDirectory, YT_DLP_ZIPAPP_NAME));
 };
 
 const getInstalledVersion = async (directory: string, tool: ToolName) => {
@@ -153,12 +189,10 @@ export const checkToolsStatus = async (): Promise<ToolsStatus> => {
 export const updateTools = async (): Promise<UpdateToolsResult> => {
   const downloads = await getLatestToolDownloads();
   const targetDirectory = getUserToolsDirectory();
-  await Promise.all(downloads.map((download) => installTool(download, targetDirectory)));
+  await Promise.all([
+    ...downloads.map((download) => installTool(download, targetDirectory)),
+    installYtDlpZipapp(targetDirectory),
+  ]);
   const status = await checkToolsStatus();
   return { updated: status.tools };
-};
-
-export const installBundledTools = async (targetDirectory: string) => {
-  const downloads = await getLatestToolDownloads();
-  await Promise.all(downloads.map((download) => installTool(download, targetDirectory)));
 };

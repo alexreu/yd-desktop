@@ -1,4 +1,4 @@
-import { Clock3, ExternalLink, Trash2 } from "lucide-react";
+import { ChevronDown, Clock3, ExternalLink, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { DownloadHistoryItem } from "../../../../electron/shared/types";
@@ -18,6 +18,7 @@ const statusLabel = {
 
 export const DownloadHistory = ({ refreshKey }: DownloadHistoryProps) => {
   const [history, setHistory] = useState<DownloadHistoryItem[]>([]);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const refresh = async () => {
     setHistory(await getDownloadHistory());
@@ -39,16 +40,29 @@ export const DownloadHistory = ({ refreshKey }: DownloadHistoryProps) => {
   return (
     <Card className="bg-card/65">
       <CardHeader className="flex flex-row items-start justify-between gap-4">
-        <div>
-          <CardTitle className="text-base">Historique récent</CardTitle>
-          <CardDescription>Les derniers téléchargements restent accessibles rapidement.</CardDescription>
-        </div>
-        {history.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setIsExpanded((value) => !value)}
+          className="flex flex-1 items-start gap-3 text-left"
+          aria-expanded={isExpanded}
+        >
+          <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+          <div>
+            <CardTitle className="text-base">
+              Historique récent{history.length > 0 ? ` (${history.length})` : ""}
+            </CardTitle>
+            <CardDescription>
+              {isExpanded ? "Les derniers téléchargements restent accessibles rapidement." : "Clique pour afficher les derniers téléchargements."}
+            </CardDescription>
+          </div>
+        </button>
+        {history.length > 0 && isExpanded && (
           <Button type="button" variant="ghost" size="icon" onClick={handleClear} title="Vider l'historique">
             <Trash2 className="h-4 w-4" />
           </Button>
         )}
       </CardHeader>
+      {isExpanded && (
       <CardContent>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">Aucun téléchargement pour le moment.</p>
@@ -74,6 +88,7 @@ export const DownloadHistory = ({ refreshKey }: DownloadHistoryProps) => {
           </div>
         )}
       </CardContent>
+      )}
     </Card>
   );
 };

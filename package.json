@@ -54,6 +54,7 @@
   "build": {
     "appId": "com.alexdevlab.yd",
     "productName": "Youtube Sounds Downloader",
+    "afterSign": "build/notarize.js",
     "directories": {
       "output": "release"
     },
@@ -102,7 +103,6 @@
           ]
         }
       ],
-      "icon": "build/icon.ico",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {

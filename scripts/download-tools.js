@@ -75,6 +75,15 @@ const getYtDlpDownload = async (targetKey) => {
   return { name: "yt-dlp", version: release.tag_name, url: asset.browser_download_url, archive: false, executable: executableName("yt-dlp", targetKey) };
 };
 
+// Generic python zipapp launcher. On macOS/Linux it starts in ~1s via python3,
+// versus ~25s for the PyInstaller standalone binary. Bundled as a fast path.
+const getYtDlpZipappUrl = async (targetKey) => {
+  if (targetKey.startsWith("win32")) return null;
+  const release = await getJson("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
+  const asset = release.assets.find((candidate) => candidate.name === "yt-dlp");
+  return asset ? asset.browser_download_url : null;
+};
+
 const getFfmpegDownload = async (targetKey) => {
   if (targetKey.startsWith("darwin")) {
     return { name: "ffmpeg", version: "evermeet-stable", url: "https://evermeet.cx/ffmpeg/getrelease/zip", archive: true, executable: executableName("ffmpeg", targetKey), hint: "ffmpeg" };
@@ -154,6 +163,13 @@ const main = async () => {
     const manifest = { tools: {} };
     await installTool(await getYtDlpDownload(targetKey), targetDirectory, manifest);
     await installTool(await getFfmpegDownload(targetKey), targetDirectory, manifest);
+
+    const zipappUrl = await getYtDlpZipappUrl(targetKey);
+    if (zipappUrl) {
+      console.log("Downloading yt-dlp zipapp (fast python launcher)...");
+      await downloadFile(zipappUrl, join(targetDirectory, "yt-dlp.pyz"));
+    }
+
     await writeFile(join(targetDirectory, "manifest.json"), JSON.stringify(manifest, null, 2));
     console.log(`Tools installed in ${targetDirectory}`);
   }

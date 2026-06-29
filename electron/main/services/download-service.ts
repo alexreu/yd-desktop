@@ -1,10 +1,10 @@
 import { mkdir } from "fs/promises";
 import { join } from "path";
-import { spawn, type ChildProcessWithoutNullStreams } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 import type { DownloadAudioInput, DownloadProgress, DownloadResult } from "../../shared/types";
-import { getToolPath } from "./tools-service";
+import { getToolPath, getYtDlpInvocation } from "./tools-service";
 
-let activeChild: ChildProcessWithoutNullStreams | null = null;
+let activeChild: ChildProcess | null = null;
 let activeDownloadCancelled = false;
 
 const buildYtDlpArgs = ({ url, format, outputDirectory, playlistMode }: DownloadAudioInput, ffmpegPath: string) => {
@@ -15,7 +15,13 @@ const buildYtDlpArgs = ({ url, format, outputDirectory, playlistMode }: Download
 
   return [
     "--newline",
-    "--verbose",
+    "--no-warnings",
+    "--no-update",
+    // Grab only the audio stream and parallelize fragments for faster downloads.
+    "-f",
+    "bestaudio/best",
+    "--concurrent-fragments",
+    "5",
     "--download-archive",
     archivePath,
     "--mark-watched",
@@ -50,18 +56,18 @@ export const downloadAudio = async (
     throw new Error("A download is already running.");
   }
 
-  const ytDlpPath = await getToolPath("yt-dlp");
+  const invocation = await getYtDlpInvocation();
   const ffmpegPath = await getToolPath("ffmpeg");
 
-  if (!ytDlpPath) throw new Error("yt-dlp is not installed. Update tools before downloading.");
+  if (!invocation) throw new Error("yt-dlp is not installed. Update tools before downloading.");
   if (!ffmpegPath) throw new Error("FFmpeg is not installed. Update tools before downloading.");
 
   await mkdir(join(input.outputDirectory, ".yd-config"), { recursive: true });
 
-  const args = buildYtDlpArgs(input, ffmpegPath);
+  const args = [...invocation.baseArgs, ...buildYtDlpArgs(input, ffmpegPath)];
 
   return new Promise((resolve, reject) => {
-    const child = spawn(ytDlpPath, args, {
+    const child = spawn(invocation.command, args, {
       cwd: input.outputDirectory,
       windowsHide: true,
       shell: false,
@@ -77,8 +83,8 @@ export const downloadAudio = async (
       }
     };
 
-    child.stdout.on("data", handleOutput);
-    child.stderr.on("data", handleOutput);
+    child.stdout?.on("data", handleOutput);
+    child.stderr?.on("data", handleOutput);
     child.on("error", (error) => {
       activeChild = null;
       reject(error);

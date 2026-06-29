@@ -111,4 +111,16 @@ export const getLatestFfmpegDownload = async (): Promise<ToolDownload> => {
   };
 };
 
+/**
+ * URL of the generic yt-dlp zipapp (the cross-platform python launcher).
+ * Used as a fast-start alternative to the PyInstaller standalone binary on
+ * macOS/Linux. Returns null on Windows where the .exe is used directly.
+ */
+export const getLatestYtDlpZipappUrl = async (): Promise<string | null> => {
+  if (process.platform === "win32") return null;
+  const release = await getJson<GithubRelease>("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
+  const asset = release.assets.find((candidate) => candidate.name === "yt-dlp");
+  return asset?.browser_download_url ?? null;
+};
+
 export const getLatestToolDownloads = async () => Promise.all([getLatestYtDlpDownload(), getLatestFfmpegDownload()]);

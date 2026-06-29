@@ -1,5 +1,8 @@
-require("dotenv").config();
-const { notarize } = require("@electron/notarize");
+try {
+  require("dotenv").config();
+} catch {
+  // dotenv is optional; credentials can also come from the real environment.
+}
 
 exports.default = async function notarizing(context) {
   const { electronPlatformName, appOutDir } = context;
@@ -7,13 +10,20 @@ exports.default = async function notarizing(context) {
     return;
   }
 
+  const { APPLE_ID, APPLE_ID_PASSWORD, APPLE_TEAM_ID } = process.env;
+  if (!APPLE_ID || !APPLE_ID_PASSWORD || !APPLE_TEAM_ID) {
+    console.warn("[notarize] Skipping notarization: APPLE_ID / APPLE_ID_PASSWORD / APPLE_TEAM_ID not set.");
+    return;
+  }
+
+  const { notarize } = require("@electron/notarize");
   const appName = context.packager.appInfo.productFilename;
 
-  return await notarize({
+  return notarize({
     appBundleId: "com.alexdevlab.yd",
     appPath: `${appOutDir}/${appName}.app`,
-    appleId: process.env.APPLE_ID,
-    appleIdPassword: process.env.APPLE_ID_PASSWORD,
-    teamId: process.env.APPLE_TEAM_ID,
+    appleId: APPLE_ID,
+    appleIdPassword: APPLE_ID_PASSWORD,
+    teamId: APPLE_TEAM_ID,
   });
 };

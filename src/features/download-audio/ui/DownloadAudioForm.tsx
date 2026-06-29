@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Download, ExternalLink, FolderOpen, Info, Loader2, Music2, Octagon, Search, StopCircle } from "lucide-react";
+import { Download, ExternalLink, FolderOpen, Info, Loader2, Music2, Octagon, StopCircle } from "lucide-react";
 import { useEffect, useMemo, useState, type DragEvent } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -30,26 +30,43 @@ const formatDuration = (seconds: number | null) => {
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
 };
 
-const getQuickAnalysis = (urlValue: string): UrlAnalysis | null => {
+type YoutubeIds = { videoId: string | null; playlistId: string | null; isPlaylist: boolean };
+
+const getYoutubeIds = (urlValue: string): YoutubeIds | null => {
   try {
     const url = new URL(urlValue);
     const playlistId = url.searchParams.get("list");
-    const isPlaylist = url.pathname.includes("/playlist") || Boolean(playlistId);
-    const videoId = url.hostname === "youtu.be" ? url.pathname.replace("/", "") : url.searchParams.get("v");
+    const videoId = url.hostname === "youtu.be" ? url.pathname.replace(/^\//, "") : url.searchParams.get("v");
+    const isPlaylist = url.pathname.includes("/playlist") || (Boolean(playlistId) && !videoId);
 
     if (!isPlaylist && !videoId) return null;
-
-    return {
-      url: url.toString(),
-      type: isPlaylist ? "playlist" : "video",
-      title: isPlaylist ? "Playlist YouTube détectée" : "Vidéo YouTube détectée",
-      itemCount: null,
-      durationSeconds: null,
-      thumbnail: null,
-    };
+    return { videoId: videoId || null, playlistId, isPlaylist };
   } catch {
     return null;
   }
+};
+
+const getEmbedUrl = (ids: YoutubeIds | null): string | null => {
+  if (!ids) return null;
+  if (ids.videoId) {
+    const listParam = ids.playlistId ? `?list=${ids.playlistId}` : "";
+    return `https://www.youtube-nocookie.com/embed/${ids.videoId}${listParam}`;
+  }
+  if (ids.playlistId) return `https://www.youtube-nocookie.com/embed/videoseries?list=${ids.playlistId}`;
+  return null;
+};
+
+const getQuickAnalysis = (urlValue: string): UrlAnalysis | null => {
+  const ids = getYoutubeIds(urlValue);
+  if (!ids) return null;
+  return {
+    url: urlValue,
+    type: ids.isPlaylist ? "playlist" : "video",
+    title: null,
+    itemCount: null,
+    durationSeconds: null,
+    thumbnail: null,
+  };
 };
 
 export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) => {
@@ -73,6 +90,8 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
   const watchedUrl = form.watch("url");
   const watchedOutputDirectory = form.watch("outputDirectory");
   const quickAnalysis = useMemo(() => getQuickAnalysis(watchedUrl), [watchedUrl]);
+  const youtubeIds = useMemo(() => getYoutubeIds(watchedUrl), [watchedUrl]);
+  const embedUrl = useMemo(() => getEmbedUrl(youtubeIds), [youtubeIds]);
   const displayedAnalysis = analysis ?? quickAnalysis;
   const hasPlaylist = isPlaylistUrl(watchedUrl) || displayedAnalysis?.type === "playlist";
 
@@ -92,6 +111,8 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
       setIsCancelling(false);
       setProgress(100);
       setLastOutputDirectory(outputDirectory);
+      setAnalysis(null);
+      form.setValue("url", "", { shouldDirty: false, shouldValidate: false });
       onHistoryChanged?.();
       toast.success("Téléchargement terminé", { description: outputDirectory });
     });
@@ -115,32 +136,33 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
 
   useEffect(() => {
     setAnalysis(null);
+
     if (quickAnalysis?.type === "playlist") {
       form.setValue("playlistMode", "playlist", { shouldDirty: true });
     }
-  }, [form, quickAnalysis]);
 
-  const handleAnalyzeUrl = async () => {
-    if (!downloadAudioSchema.shape.url.safeParse(watchedUrl).success) {
-      form.trigger("url");
+    if (!youtubeIds || !downloadAudioSchema.shape.url.safeParse(watchedUrl).success) {
+      setIsAnalyzing(false);
       return;
     }
 
     setIsAnalyzing(true);
-    try {
-      const nextAnalysis = await analyzeUrl(watchedUrl);
-      setAnalysis(nextAnalysis);
-      if (nextAnalysis.type === "playlist") {
-        form.setValue("playlistMode", "playlist", { shouldDirty: true });
-      }
-    } catch (error) {
-      toast.error("Analyse détaillée impossible", {
-        description: error instanceof Error ? error.message : "Tu peux quand même lancer le téléchargement.",
-      });
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
+    const timer = window.setTimeout(() => {
+      void analyzeUrl(watchedUrl)
+        .then((nextAnalysis) => {
+          setAnalysis(nextAnalysis);
+          if (nextAnalysis.type === "playlist") {
+            form.setValue("playlistMode", "playlist", { shouldDirty: true });
+          }
+        })
+        .catch(() => {
+          // Best-effort: the instant client-side detection stays as fallback.
+        })
+        .finally(() => setIsAnalyzing(false));
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [form, quickAnalysis, watchedUrl, youtubeIds]);
 
   const handleChooseDirectory = async () => {
     const selectedDirectory = await selectOutputDirectory(form.getValues("outputDirectory"));
@@ -155,17 +177,9 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
     setProgress(0);
     try {
       await downloadAudio({ ...values, title: displayedAnalysis?.title ?? null });
-    } catch (error) {
-      setIsDownloading(false);
-      setIsCancelling(false);
-      if (error instanceof Error && error.message === "Download cancelled by user") {
-        toast.info("Téléchargement stoppé");
-        return;
-      }
-      onHistoryChanged?.();
-      toast.error("Téléchargement impossible", {
-        description: error instanceof Error ? error.message : "Une erreur inconnue est survenue",
-      });
+    } catch {
+      // Outcome toasts and history refresh are driven by the download lifecycle
+      // events (onDownloadComplete / onDownloadError) to avoid duplicates.
     }
   };
 
@@ -209,19 +223,28 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
           render={({ field }) => (
             <FormItem>
               <FormLabel>URL YouTube</FormLabel>
-              <div className="flex gap-3">
-                <FormControl>
-                  <Input placeholder="https://www.youtube.com/watch?v=..." disabled={isDownloading} {...field} />
-                </FormControl>
-                <Button type="button" variant="secondary" onClick={handleAnalyzeUrl} disabled={isDownloading || isAnalyzing}>
-                  {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
-                  Analyser
-                </Button>
-              </div>
+              <FormControl>
+                <Input placeholder="https://www.youtube.com/watch?v=..." disabled={isDownloading} {...field} />
+              </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
+
+        {embedUrl && (
+          <div className="overflow-hidden rounded-xl border border-border bg-black">
+            <div className="relative w-full" style={{ aspectRatio: "16 / 9" }}>
+              <iframe
+                key={embedUrl}
+                src={embedUrl}
+                title="Aperçu YouTube"
+                className="absolute inset-0 h-full w-full"
+                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          </div>
+        )}
 
         {(isAnalyzing || displayedAnalysis) && (
           <Alert>

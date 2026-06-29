@@ -5,6 +5,7 @@ import { registerDownloadIpc } from "./ipc/downloads";
 import { registerHistoryIpc } from "./ipc/history";
 import { registerPreferencesIpc } from "./ipc/preferences";
 import { registerToolsIpc } from "./ipc/tools";
+import { cancelDownload } from "./services/download-service";
 
 const isDev = !app.isPackaged;
 
@@ -18,6 +19,7 @@ const installCsp = () => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: https:",
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
       "connect-src 'self' http://localhost:5173 ws://localhost:5173",
     ].join("; ");
 
@@ -27,12 +29,20 @@ const installCsp = () => {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: https:",
+      "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
       "connect-src 'self'",
     ].join("; ");
 
+    const responseHeaders = { ...details.responseHeaders };
+    for (const key of Object.keys(responseHeaders)) {
+      if (key.toLowerCase() === "content-security-policy") {
+        delete responseHeaders[key];
+      }
+    }
+
     callback({
       responseHeaders: {
-        ...details.responseHeaders,
+        ...responseHeaders,
         "Content-Security-Policy": [isDev ? devPolicy : prodPolicy],
       },
     });
@@ -91,6 +101,10 @@ app.whenReady().then(async () => {
       void createWindow();
     }
   });
+});
+
+app.on("before-quit", () => {
+  cancelDownload();
 });
 
 app.on("window-all-closed", () => {
