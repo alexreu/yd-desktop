@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { ipcChannels } from "../shared/channels";
 import type {
+  AppUpdateState,
   CancelDownloadResult,
   DownloadAudioInput,
   DownloadHistoryItem,
@@ -32,9 +33,12 @@ const electronApi: ElectronApi = {
   clearDownloadHistory: () => ipcRenderer.invoke(ipcChannels.clearDownloadHistory) as Promise<DownloadHistoryItem[]>,
   checkToolsStatus: () => ipcRenderer.invoke(ipcChannels.checkToolsStatus) as Promise<ToolsStatus>,
   updateTools: () => ipcRenderer.invoke(ipcChannels.updateTools) as Promise<UpdateToolsResult>,
+  checkForUpdates: () => ipcRenderer.invoke(ipcChannels.checkForUpdates) as Promise<void>,
+  installUpdate: () => ipcRenderer.invoke(ipcChannels.installUpdate) as Promise<void>,
   onDownloadProgress: (callback: (progress: DownloadProgress) => void) => on(ipcChannels.downloadProgress, callback),
   onDownloadComplete: (callback: (result: DownloadResult) => void) => on(ipcChannels.downloadComplete, callback),
   onDownloadError: (callback: (message: string) => void) => on(ipcChannels.downloadError, callback),
+  onUpdateStatus: (callback: (state: AppUpdateState) => void) => on(ipcChannels.updateStatus, callback),
 };
 
 contextBridge.exposeInMainWorld("electronAPI", electronApi);

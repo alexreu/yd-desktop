@@ -1,11 +1,12 @@
-import { Bell, BellOff, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
 import { DownloadAudioForm } from "@/features/download-audio/ui/DownloadAudioForm";
+import { AppUpdatePrompt } from "@/features/update-app/ui/AppUpdatePrompt";
 import { ToolsUpdatePrompt } from "@/features/update-tools/ui/ToolsUpdatePrompt";
 import { getPreferences, updatePreferences } from "@/shared/api/electron/electron-api";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { DownloadHistory } from "@/widgets/download-history/ui/DownloadHistory";
+import { Bell, BellOff, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
 export const DownloadPage = () => {
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
@@ -29,9 +30,11 @@ export const DownloadPage = () => {
     <section className="m-auto grid w-full max-w-5xl gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:items-start">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-sm text-primary-foreground/90">
-            <Sparkles className="h-4 w-4 text-primary" />
-            Audio workflow
+          <div className="flex flex-col gap-1">
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-sm text-primary-foreground/90">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Audio workflow
+            </div>
           </div>
           <Button
             type="button"
@@ -46,6 +49,9 @@ export const DownloadPage = () => {
           </Button>
         </div>
 
+        <span className="text-xs text-muted-foreground mt-4 block">Version {__APP_VERSION__}</span>
+
+        <AppUpdatePrompt />
         <ToolsUpdatePrompt />
         <Card>
           <CardHeader>

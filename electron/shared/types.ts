@@ -58,6 +58,15 @@ export type UrlAnalysis = {
   thumbnail: string | null;
 };
 
+export type AppUpdateState =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "available"; version: string }
+  | { status: "not-available" }
+  | { status: "downloading"; percent: number; version: string }
+  | { status: "downloaded"; version: string }
+  | { status: "error"; message: string };
+
 export type UserPreferences = {
   outputDirectory: string;
   format: AudioFormat;
@@ -90,7 +99,10 @@ export type ElectronApi = {
   clearDownloadHistory: () => Promise<DownloadHistoryItem[]>;
   checkToolsStatus: () => Promise<ToolsStatus>;
   updateTools: () => Promise<UpdateToolsResult>;
+  checkForUpdates: () => Promise<void>;
+  installUpdate: () => Promise<void>;
   onDownloadProgress: (callback: (progress: DownloadProgress) => void) => () => void;
   onDownloadComplete: (callback: (result: DownloadResult) => void) => () => void;
   onDownloadError: (callback: (message: string) => void) => () => void;
+  onUpdateStatus: (callback: (state: AppUpdateState) => void) => () => void;
 };

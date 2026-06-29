@@ -18,6 +18,7 @@ Built with Electron + React + TypeScript. It bundles [`yt-dlp`](https://github.c
 - 🗂️ **Duplicate protection** via a per-folder download archive, with an optional **"force re-download"** toggle.
 - 🕓 **Download history** (collapsible) and desktop **notifications** (toggleable).
 - ⏹️ **Cancel** an in-progress download at any time.
+- ⬆️ **Auto-update** — the app checks GitHub Releases on launch, downloads new versions in the background and installs them on restart.
 
 ## Download
 
@@ -85,6 +86,23 @@ git push origin v1.0.1
 ```
 
 To sign/notarize macOS or sign Windows builds, add the relevant repository secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_ID_PASSWORD`, `APPLE_TEAM_ID`) and enable them in the workflow.
+
+## Auto-update
+
+The app uses [`electron-updater`](https://www.electron.build/auto-update) with the GitHub provider. Each release publishes the binaries **and** the metadata files (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`) the updater reads. To ship an update, just bump the version and push a new tag:
+
+```bash
+# bump "version" in package.json, then:
+git tag v1.0.2
+git push origin v1.0.2
+```
+
+On the next launch, installed apps detect the new release, download it in the background, and prompt the user to restart and install.
+
+Platform notes:
+
+- **Windows** (NSIS) and **Linux** (AppImage): auto-update works out of the box.
+- **macOS**: Squirrel.Mac **requires a signed (and ideally notarized) app**. Unsigned macOS builds cannot auto-update — users must download the new `.dmg` manually until signing is configured. The macOS `zip` target is already built so updates will work as soon as signing is enabled.
 
 ## Contributing
 

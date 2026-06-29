@@ -1,6 +1,6 @@
 {
   "name": "yd-desktop-app",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Youtube sounds downloader desktop app",
   "main": "./dist-electron/main/index.js",
   "packageManager": "pnpm@10.30.0",
@@ -44,6 +44,7 @@
     "@radix-ui/react-slot": "^1.2.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.9",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -57,6 +58,13 @@
     "appId": "com.alexdevlab.yd",
     "productName": "Youtube Sounds Downloader",
     "afterSign": "build/notarize.js",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "alexreu",
+        "repo": "yd-desktop"
+      }
+    ],
     "directories": {
       "output": "release"
     },
@@ -77,6 +85,13 @@
       "target": [
         {
           "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "x64",
             "arm64"

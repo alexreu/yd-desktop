@@ -5,7 +5,9 @@ import { registerDownloadIpc } from "./ipc/downloads";
 import { registerHistoryIpc } from "./ipc/history";
 import { registerPreferencesIpc } from "./ipc/preferences";
 import { registerToolsIpc } from "./ipc/tools";
+import { registerUpdatesIpc } from "./ipc/updates";
 import { cancelDownload } from "./services/download-service";
+import { checkForUpdates } from "./services/update-service";
 
 const isDev = !app.isPackaged;
 
@@ -109,6 +111,7 @@ const createWindow = async () => {
   registerHistoryIpc();
   registerToolsIpc();
   registerDownloadIpc(window);
+  registerUpdatesIpc(window);
 
   if (isDev) {
     await window.loadURL(getRendererUrl());
@@ -117,6 +120,7 @@ const createWindow = async () => {
   }
 
   await window.loadFile(join(__dirname, "../../dist/index.html"));
+  void checkForUpdates();
 };
 
 app.whenReady().then(async () => {

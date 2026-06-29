@@ -14,4 +14,7 @@ export const ipcChannels = {
   updatePreferences: "preferences:update",
   getDownloadHistory: "history:get",
   clearDownloadHistory: "history:clear",
+  checkForUpdates: "updater:check",
+  installUpdate: "updater:install",
+  updateStatus: "updater:status",
 } as const;

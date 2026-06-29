@@ -26,3 +26,10 @@ export const clearDownloadHistory = () => electronApi().clearDownloadHistory();
 export const checkToolsStatus = () => electronApi().checkToolsStatus();
 
 export const updateTools = () => electronApi().updateTools();
+
+export const checkForUpdates = () => electronApi().checkForUpdates();
+
+export const installUpdate = () => electronApi().installUpdate();
+
+export const onUpdateStatus = (callback: Parameters<ReturnType<typeof electronApi>["onUpdateStatus"]>[0]) =>
+  electronApi().onUpdateStatus(callback);
