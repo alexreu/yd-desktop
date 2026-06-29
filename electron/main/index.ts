@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, session } from "electron";
+import { app, BrowserWindow, Menu, shell, session, type MenuItemConstructorOptions } from "electron";
 import { join } from "path";
 import { registerDialogIpc } from "./ipc/dialogs";
 import { registerDownloadIpc } from "./ipc/downloads";
@@ -49,6 +49,31 @@ const installCsp = () => {
   });
 };
 
+const installContextMenu = (window: BrowserWindow) => {
+  window.webContents.on("context-menu", (_event, params) => {
+    const { editFlags, isEditable, selectionText } = params;
+    const hasSelection = selectionText.trim().length > 0;
+
+    const template: MenuItemConstructorOptions[] = [];
+
+    if (isEditable) {
+      template.push(
+        { role: "cut", label: "Couper", enabled: editFlags.canCut },
+        { role: "copy", label: "Copier", enabled: editFlags.canCopy },
+        { role: "paste", label: "Coller", enabled: editFlags.canPaste },
+        { type: "separator" },
+        { role: "selectAll", label: "Tout sélectionner", enabled: editFlags.canSelectAll },
+      );
+    } else if (hasSelection) {
+      template.push({ role: "copy", label: "Copier", enabled: editFlags.canCopy });
+    }
+
+    if (template.length === 0) return;
+
+    Menu.buildFromTemplate(template).popup({ window });
+  });
+};
+
 const createWindow = async () => {
   const window = new BrowserWindow({
     width: 1200,
@@ -64,6 +89,8 @@ const createWindow = async () => {
       preload: join(__dirname, "../preload/index.js"),
     },
   });
+
+  installContextMenu(window);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);

@@ -4,6 +4,8 @@ A clean, cross-platform desktop app to download audio from YouTube videos and pl
 
 Built with Electron + React + TypeScript. It bundles [`yt-dlp`](https://github.com/yt-dlp/yt-dlp), [`ffmpeg`](https://ffmpeg.org/) and a standalone Python runtime, so it works out of the box.
 
+![Youtube Sounds Downloader screenshot](./docs/screenshot.png)
+
 > ⚠️ **Legal notice** — Only download content you have the right to (e.g. your own uploads, Creative Commons, or public-domain media). Respect YouTube's Terms of Service and the copyright laws of your country. This project is provided for personal and educational use; you are responsible for how you use it.
 
 ## Features
