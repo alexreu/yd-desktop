@@ -160,24 +160,36 @@ const installTool = async (download: ToolDownload, targetDirectory: string) => {
   }
 };
 
+const TOOL_NAMES: ToolName[] = ["yt-dlp", "ffmpeg"];
+
 export const checkToolsStatus = async (): Promise<ToolsStatus> => {
-  const latestDownloads = await getLatestToolDownloads();
   const userDirectory = getUserToolsDirectory();
   const bundledDirectory = getBundledToolsDirectory();
 
+  // The latest-version lookup hits the GitHub API and can fail (offline,
+  // firewall, rate limit). Don't let that hide the bundled/installed versions.
+  let latestByName: Partial<Record<ToolName, string>> = {};
+  try {
+    const latestDownloads = await getLatestToolDownloads();
+    latestByName = Object.fromEntries(latestDownloads.map((download) => [download.name, download.version]));
+  } catch {
+    latestByName = {};
+  }
+
   const tools = await Promise.all(
-    latestDownloads.map(async (download): Promise<ToolStatus> => {
-      const userVersion = await getInstalledVersion(userDirectory, download.name);
-      const bundledVersion = await getInstalledVersion(bundledDirectory, download.name);
-      const path = await getToolPath(download.name);
+    TOOL_NAMES.map(async (name): Promise<ToolStatus> => {
+      const userVersion = await getInstalledVersion(userDirectory, name);
+      const bundledVersion = await getInstalledVersion(bundledDirectory, name);
+      const path = await getToolPath(name);
       const activeVersion = userVersion ?? bundledVersion;
+      const latestVersion = latestByName[name] ?? null;
 
       return {
-        name: download.name,
+        name,
         bundledVersion,
         activeVersion,
-        latestVersion: download.version,
-        needsUpdate: activeVersion !== download.version,
+        latestVersion,
+        needsUpdate: latestVersion !== null && activeVersion !== latestVersion,
         path,
       };
     }),

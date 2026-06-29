@@ -20,7 +20,7 @@ const buildYtDlpArgs = (
   // so re-runs skip duplicates. Force mode ignores it and overwrites instead.
   const archiveArgs = forceRedownload
     ? ["--force-overwrites"]
-    : ["--download-archive", archivePath, "--mark-watched"];
+    : ["--download-archive", archivePath];
 
   return [
     "--newline",
@@ -139,7 +139,10 @@ export const downloadAudio = async (
         reject(new Error("Download cancelled by user"));
         return;
       }
-      if (code === 0) {
+      // With --ignore-errors yt-dlp exits non-zero when any single item failed,
+      // even if others succeeded. Treat the run as successful when at least one
+      // item was downloaded or already present; only fail when nothing was done.
+      if (code === 0 || downloadedCount > 0 || skippedCount > 0) {
         resolve({ outputDirectory: input.outputDirectory, downloadedCount, skippedCount });
         return;
       }
