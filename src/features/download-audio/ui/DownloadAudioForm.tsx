@@ -71,6 +71,8 @@ const getQuickAnalysis = (urlValue: string): UrlAnalysis | null => {
 
 export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) => {
   const [progress, setProgress] = useState(0);
+  const [playlistIndex, setPlaylistIndex] = useState<number | null>(null);
+  const [playlistCount, setPlaylistCount] = useState<number | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [analysis, setAnalysis] = useState<UrlAnalysis | null>(null);
@@ -84,6 +86,7 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
       format: "m4a",
       playlistMode: "video",
       outputDirectory: "",
+      forceRedownload: false,
     },
   });
 
@@ -94,6 +97,10 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
   const embedUrl = useMemo(() => getEmbedUrl(youtubeIds), [youtubeIds]);
   const displayedAnalysis = analysis ?? quickAnalysis;
   const hasPlaylist = isPlaylistUrl(watchedUrl) || displayedAnalysis?.type === "playlist";
+  const globalProgress =
+    playlistCount && playlistCount > 1
+      ? Math.min(100, ((Math.max(playlistIndex ?? 1, 1) - 1) * 100 + progress) / playlistCount)
+      : progress;
 
   useEffect(() => {
     void getPreferences().then((preferences) => {
@@ -102,11 +109,16 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
         format: preferences.format,
         playlistMode: preferences.playlistMode,
         outputDirectory: preferences.outputDirectory,
+        forceRedownload: false,
       });
     });
 
-    const removeProgress = window.electronAPI.onDownloadProgress(({ percent }) => setProgress(percent));
-    const removeComplete = window.electronAPI.onDownloadComplete(({ outputDirectory }) => {
+    const removeProgress = window.electronAPI.onDownloadProgress(({ percent, playlistIndex: index, playlistCount: count }) => {
+      setProgress(percent);
+      setPlaylistIndex(index ?? null);
+      setPlaylistCount(count ?? null);
+    });
+    const removeComplete = window.electronAPI.onDownloadComplete(({ outputDirectory, downloadedCount, skippedCount }) => {
       setIsDownloading(false);
       setIsCancelling(false);
       setProgress(100);
@@ -114,7 +126,16 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
       setAnalysis(null);
       form.setValue("url", "", { shouldDirty: false, shouldValidate: false });
       onHistoryChanged?.();
-      toast.success("Téléchargement terminé", { description: outputDirectory });
+
+      if (downloadedCount === 0 && skippedCount > 0) {
+        toast.info("Rien de nouveau", {
+          description: "Tout est déjà présent dans l'archive de ce dossier. Active « Re-télécharger » pour forcer.",
+        });
+        return;
+      }
+
+      const downloadedLabel = downloadedCount > 1 ? `${downloadedCount} pistes téléchargées` : "Téléchargement terminé";
+      toast.success(downloadedLabel, { description: outputDirectory });
     });
     const removeError = window.electronAPI.onDownloadError((message) => {
       setIsDownloading(false);
@@ -175,6 +196,8 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
     setIsDownloading(true);
     setIsCancelling(false);
     setProgress(0);
+    setPlaylistIndex(null);
+    setPlaylistCount(null);
     try {
       await downloadAudio({ ...values, title: displayedAnalysis?.title ?? null });
     } catch {
@@ -344,13 +367,40 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
           )}
         />
 
+        <FormField
+          control={form.control}
+          name="forceRedownload"
+          render={({ field }) => (
+            <FormItem>
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-secondary/35 p-4 transition-colors hover:bg-secondary/70">
+                <input
+                  type="checkbox"
+                  checked={field.value}
+                  onChange={(event) => field.onChange(event.target.checked)}
+                  disabled={isDownloading}
+                  className="mt-1 h-4 w-4 accent-primary"
+                />
+                <span>
+                  <span className="block font-semibold">Re-télécharger même si déjà pris</span>
+                  <span className="text-xs text-muted-foreground">
+                    Ignore l'archive du dossier (qui mémorise les vidéos déjà téléchargées) et écrase les fichiers existants.
+                  </span>
+                </span>
+              </label>
+            </FormItem>
+          )}
+        />
+
         {isDownloading && (
           <div className="space-y-2 rounded-xl border border-border bg-secondary/25 p-4">
             <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>Conversion audio en cours</span>
-              <span>{Math.round(progress)}%</span>
+              <span>{playlistCount && playlistCount > 1 ? `Playlist · piste ${playlistIndex ?? 1}/${playlistCount}` : "Conversion audio en cours"}</span>
+              <span>{Math.round(globalProgress)}%</span>
             </div>
-            <Progress value={progress} />
+            <Progress value={globalProgress} />
+            {playlistCount && playlistCount > 1 && (
+              <p className="text-xs text-muted-foreground">Piste en cours : {Math.round(progress)}%</p>
+            )}
           </div>
         )}
 

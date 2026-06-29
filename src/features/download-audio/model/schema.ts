@@ -25,6 +25,7 @@ export const downloadAudioSchema = z.object({
   format: z.enum(["mp3", "m4a", "wav"]),
   playlistMode: z.enum(["video", "playlist"]),
   outputDirectory: z.string().trim().min(1, "Choisis un dossier de sortie"),
+  forceRedownload: z.boolean(),
 });
 
 export type DownloadAudioFormValues = z.infer<typeof downloadAudioSchema>;

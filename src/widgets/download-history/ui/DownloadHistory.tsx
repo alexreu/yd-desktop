@@ -67,8 +67,8 @@ export const DownloadHistory = ({ refreshKey }: DownloadHistoryProps) => {
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">Aucun téléchargement pour le moment.</p>
         ) : (
-          <div className="space-y-3">
-            {history.slice(0, 5).map((item) => (
+          <div className="max-h-[24rem] space-y-3 overflow-y-auto pr-1">
+            {history.map((item) => (
               <div key={item.id} className="rounded-xl border border-border bg-secondary/25 p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">

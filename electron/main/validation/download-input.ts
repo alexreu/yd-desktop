@@ -23,6 +23,7 @@ const downloadAudioInputSchema = z.object({
   format: z.enum(AUDIO_FORMATS),
   outputDirectory: z.string().trim().min(1),
   playlistMode: z.enum(["video", "playlist"]),
+  forceRedownload: z.boolean().default(false),
   title: z.string().trim().nullable().optional(),
 });
 

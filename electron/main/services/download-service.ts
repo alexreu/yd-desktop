@@ -7,11 +7,20 @@ import { getToolPath, getYtDlpInvocation } from "./tools-service";
 let activeChild: ChildProcess | null = null;
 let activeDownloadCancelled = false;
 
-const buildYtDlpArgs = ({ url, format, outputDirectory, playlistMode }: DownloadAudioInput, ffmpegPath: string) => {
+const buildYtDlpArgs = (
+  { url, format, outputDirectory, playlistMode, forceRedownload }: DownloadAudioInput,
+  ffmpegPath: string,
+) => {
   const configDirectory = join(outputDirectory, ".yd-config");
   const archivePath = join(configDirectory, "archive.txt");
 
   const playlistArgs = playlistMode === "video" ? ["--no-playlist"] : ["--yes-playlist"];
+
+  // The download archive records what has already been fetched into this folder
+  // so re-runs skip duplicates. Force mode ignores it and overwrites instead.
+  const archiveArgs = forceRedownload
+    ? ["--force-overwrites"]
+    : ["--download-archive", archivePath, "--mark-watched"];
 
   return [
     "--newline",
@@ -22,9 +31,7 @@ const buildYtDlpArgs = ({ url, format, outputDirectory, playlistMode }: Download
     "bestaudio/best",
     "--concurrent-fragments",
     "5",
-    "--download-archive",
-    archivePath,
-    "--mark-watched",
+    ...archiveArgs,
     "--ignore-errors",
     "--extract-audio",
     "--audio-quality",
@@ -42,10 +49,37 @@ const buildYtDlpArgs = ({ url, format, outputDirectory, playlistMode }: Download
   ];
 };
 
-const parseProgress = (line: string): DownloadProgress | null => {
-  const match = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
-  if (!match) return null;
-  return { percent: Number.parseFloat(match[1]), line };
+type ParsedLine = {
+  progress: DownloadProgress | null;
+  downloaded: boolean;
+  skipped: boolean;
+  playlistIndex: number | null;
+  playlistCount: number | null;
+};
+
+const parseLine = (line: string): ParsedLine => {
+  const result: ParsedLine = { progress: null, downloaded: false, skipped: false, playlistIndex: null, playlistCount: null };
+
+  const playlistMatch = line.match(/Downloading (?:item|video) (\d+) of (\d+)/i);
+  if (playlistMatch) {
+    result.playlistIndex = Number.parseInt(playlistMatch[1], 10);
+    result.playlistCount = Number.parseInt(playlistMatch[2], 10);
+  }
+
+  if (/has already been recorded in the archive|has already been downloaded/i.test(line)) {
+    result.skipped = true;
+  }
+
+  if (/^\[ExtractAudio\] Destination:/.test(line)) {
+    result.downloaded = true;
+  }
+
+  const percentMatch = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
+  if (percentMatch) {
+    result.progress = { percent: Number.parseFloat(percentMatch[1]), line };
+  }
+
+  return result;
 };
 
 export const downloadAudio = async (
@@ -76,10 +110,19 @@ export const downloadAudio = async (
     activeChild = child;
     activeDownloadCancelled = false;
 
+    let downloadedCount = 0;
+    let skippedCount = 0;
+    let playlistIndex: number | null = null;
+    let playlistCount: number | null = null;
+
     const handleOutput = (chunk: Buffer) => {
       for (const line of chunk.toString().split(/\r?\n/)) {
-        const progress = parseProgress(line);
-        if (progress) onProgress(progress);
+        const parsed = parseLine(line);
+        if (parsed.downloaded) downloadedCount += 1;
+        if (parsed.skipped) skippedCount += 1;
+        if (parsed.playlistIndex !== null) playlistIndex = parsed.playlistIndex;
+        if (parsed.playlistCount !== null) playlistCount = parsed.playlistCount;
+        if (parsed.progress) onProgress({ ...parsed.progress, playlistIndex, playlistCount });
       }
     };
 
@@ -97,7 +140,7 @@ export const downloadAudio = async (
         return;
       }
       if (code === 0) {
-        resolve({ outputDirectory: input.outputDirectory });
+        resolve({ outputDirectory: input.outputDirectory, downloadedCount, skippedCount });
         return;
       }
       reject(new Error(`Download failed with code ${code ?? "unknown"}`));

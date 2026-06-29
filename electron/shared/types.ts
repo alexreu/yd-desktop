@@ -7,6 +7,7 @@ export type DownloadAudioInput = {
   format: AudioFormat;
   outputDirectory: string;
   playlistMode: PlaylistMode;
+  forceRedownload: boolean;
   title?: string | null;
 };
 
@@ -15,10 +16,14 @@ export type PlaylistMode = "video" | "playlist";
 export type DownloadProgress = {
   percent: number;
   line?: string;
+  playlistIndex?: number | null;
+  playlistCount?: number | null;
 };
 
 export type DownloadResult = {
   outputDirectory: string;
+  downloadedCount: number;
+  skippedCount: number;
 };
 
 export type CancelDownloadResult = {

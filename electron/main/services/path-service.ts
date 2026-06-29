@@ -9,29 +9,34 @@ export const getPlatformKey = () => {
 
 let cachedPython: string | null | undefined;
 
+const bundledPythonCandidates = (): string[] => {
+  // Defined later in the file; referenced lazily to keep declaration order simple.
+  const directories = [getUserToolsDirectory(), getBundledToolsDirectory()];
+  const relative =
+    process.platform === "win32" ? join("python", "python.exe") : join("python", "bin", "python3");
+  return directories.map((directory) => join(directory, relative));
+};
+
 /**
- * Resolve a usable python3 interpreter. The standalone yt-dlp binary (PyInstaller)
- * has a ~25s cold start on macOS, while running the yt-dlp zipapp through python3
- * starts in ~1s. GUI apps don't inherit the shell PATH, so we probe common
- * absolute locations as well. Returns null when no working interpreter is found.
+ * Resolve a usable Python interpreter to run the yt-dlp zipapp (~1s start vs
+ * ~25s for the PyInstaller standalone binary). Prefers the standalone Python
+ * bundled with the app so it works without any Python installed on the machine,
+ * then falls back to a system interpreter. GUI apps don't inherit the shell
+ * PATH, so we probe common absolute locations too.
  */
 export const resolvePython3 = (): string | null => {
   if (cachedPython !== undefined) return cachedPython;
-  if (process.platform === "win32") {
-    cachedPython = null;
-    return null;
-  }
 
-  const candidates = [
-    "/opt/homebrew/bin/python3",
-    "/usr/local/bin/python3",
-    "/usr/bin/python3",
-    "python3",
-  ];
+  const systemCandidates =
+    process.platform === "win32"
+      ? ["python", "python3"]
+      : ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3", "python3"];
+
+  const candidates = [...bundledPythonCandidates(), ...systemCandidates];
 
   for (const candidate of candidates) {
     try {
-      execFileSync(candidate, ["--version"], { stdio: "ignore", timeout: 4000 });
+      execFileSync(candidate, ["--version"], { stdio: "ignore", timeout: 5000 });
       cachedPython = candidate;
       return candidate;
     } catch {

@@ -1,4 +1,4 @@
-const { createWriteStream, existsSync } = require("fs");
+const { createWriteStream, existsSync, readFileSync } = require("fs");
 const { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } = require("fs/promises");
 const { get } = require("https");
 const { tmpdir } = require("os");
@@ -75,13 +75,55 @@ const getYtDlpDownload = async (targetKey) => {
   return { name: "yt-dlp", version: release.tag_name, url: asset.browser_download_url, archive: false, executable: executableName("yt-dlp", targetKey) };
 };
 
-// Generic python zipapp launcher. On macOS/Linux it starts in ~1s via python3,
-// versus ~25s for the PyInstaller standalone binary. Bundled as a fast path.
-const getYtDlpZipappUrl = async (targetKey) => {
-  if (targetKey.startsWith("win32")) return null;
+// Generic python zipapp launcher, run through the bundled standalone Python.
+// Starts in ~1s versus ~25s for the PyInstaller standalone binary on macOS.
+const getYtDlpZipappUrl = async () => {
   const release = await getJson("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
   const asset = release.assets.find((candidate) => candidate.name === "yt-dlp");
   return asset ? asset.browser_download_url : null;
+};
+
+// Standalone CPython (python-build-standalone) so the app runs yt-dlp without
+// requiring Python on the user's machine (Windows or macOS).
+const PYTHON_TRIPLES = {
+  "darwin-arm64": "aarch64-apple-darwin",
+  "darwin-x64": "x86_64-apple-darwin",
+  "win32-x64": "x86_64-pc-windows-msvc",
+  "linux-x64": "x86_64-unknown-linux-gnu",
+};
+
+const getPythonDownload = async (targetKey) => {
+  const triple = PYTHON_TRIPLES[targetKey];
+  if (!triple) return null;
+  const release = await getJson("https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest");
+  const asset = release.assets.find(
+    (candidate) => candidate.name.includes(`-${triple}-install_only.tar.gz`) && candidate.name.startsWith("cpython-3.12."),
+  );
+  if (!asset) throw new Error(`No standalone Python found for ${targetKey}`);
+  return { version: `${release.tag_name}-${asset.name}`, url: asset.browser_download_url };
+};
+
+const installPython = async (download, targetDirectory) => {
+  const pythonDirectory = join(targetDirectory, "python");
+  const versionFile = join(pythonDirectory, ".pbs-version");
+  if (existsSync(versionFile) && readFileSync(versionFile, "utf8") === download.version) {
+    return;
+  }
+
+  await rm(pythonDirectory, { recursive: true, force: true });
+  const tempDirectory = await mkdtemp(join(tmpdir(), "yd-python-"));
+  const archivePath = join(tempDirectory, "python.tar.gz");
+
+  try {
+    console.log(`Downloading standalone Python (${download.version})...`);
+    await downloadFile(download.url, archivePath);
+    await mkdir(targetDirectory, { recursive: true });
+    // install_only archives extract to a top-level "python/" directory.
+    execFileSync("tar", ["-xzf", archivePath, "-C", targetDirectory], { stdio: "ignore" });
+    await writeFile(versionFile, download.version);
+  } finally {
+    await rm(tempDirectory, { recursive: true, force: true });
+  }
 };
 
 const getFfmpegDownload = async (targetKey) => {
@@ -164,10 +206,15 @@ const main = async () => {
     await installTool(await getYtDlpDownload(targetKey), targetDirectory, manifest);
     await installTool(await getFfmpegDownload(targetKey), targetDirectory, manifest);
 
-    const zipappUrl = await getYtDlpZipappUrl(targetKey);
+    const zipappUrl = await getYtDlpZipappUrl();
     if (zipappUrl) {
       console.log("Downloading yt-dlp zipapp (fast python launcher)...");
       await downloadFile(zipappUrl, join(targetDirectory, "yt-dlp.pyz"));
+    }
+
+    const pythonDownload = await getPythonDownload(targetKey);
+    if (pythonDownload) {
+      await installPython(pythonDownload, targetDirectory);
     }
 
     await writeFile(join(targetDirectory, "manifest.json"), JSON.stringify(manifest, null, 2));
