@@ -155,6 +155,8 @@ const findExecutable = (directory, hint) => {
 };
 
 const extractArchive = (archivePath, outputDirectory) => {
+  const { mkdirSync } = require("fs");
+  mkdirSync(outputDirectory, { recursive: true });
   if (archivePath.endsWith(".zip")) {
     if (process.platform === "win32") {
       execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${outputDirectory}' -Force`]);
