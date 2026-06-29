@@ -8,30 +8,36 @@ const { execFileSync } = require("child_process");
 const currentPlatformKey = () => `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`;
 const executableName = (name, targetKey) => (targetKey.startsWith("win32") ? `${name}.exe` : name);
 
+const githubToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+
 const getJson = (url) =>
   new Promise((resolve, reject) => {
-    get(
-      url,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "YD-Desktop-App",
-        },
-      },
-      (response) => {
-        let data = "";
-        response.on("data", (chunk) => {
-          data += chunk;
-        });
-        response.on("end", () => {
-          try {
-            resolve(JSON.parse(data));
-          } catch (error) {
-            reject(error);
+    const headers = {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "YD-Desktop-App",
+    };
+    // Authenticate when a token is available (CI) to lift the 60 req/h
+    // unauthenticated rate limit that makes release builds flaky.
+    if (githubToken) headers.Authorization = `Bearer ${githubToken}`;
+
+    get(url, { headers }, (response) => {
+      let data = "";
+      response.on("data", (chunk) => {
+        data += chunk;
+      });
+      response.on("end", () => {
+        try {
+          const parsed = JSON.parse(data);
+          if ((response.statusCode || 500) >= 400) {
+            reject(new Error(`GitHub API ${response.statusCode} for ${url}: ${parsed.message || data}`));
+            return;
           }
-        });
-      },
-    ).on("error", reject);
+          resolve(parsed);
+        } catch (error) {
+          reject(error);
+        }
+      });
+    }).on("error", reject);
   });
 
 const request = (url, redirects = 0) =>
