@@ -15,6 +15,13 @@ const getRendererUrl = () => process.env.ELECTRON_RENDERER_URL ?? "http://localh
 
 const installCsp = () => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    // Only the app's own document gets this policy: applied to the YouTube embed,
+    // it would block the player's scripts and leave the preview black.
+    if (details.resourceType !== "mainFrame") {
+      callback({});
+      return;
+    }
+
     const devPolicy = [
       "default-src 'self' http://localhost:5173 ws://localhost:5173",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:5173",
@@ -51,6 +58,17 @@ const installCsp = () => {
   });
 };
 
+// YouTube refuses to play embeds that send no referrer, which is the case of file://
+// pages. Its terms ask desktop apps to identify themselves with their app id.
+const installEmbedReferrer = () => {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ["https://www.youtube-nocookie.com/embed/*"] },
+    (details, callback) => {
+      callback({ requestHeaders: { ...details.requestHeaders, Referer: "https://com.alexdevlab.yd" } });
+    },
+  );
+};
+
 const installContextMenu = (window: BrowserWindow) => {
   window.webContents.on("context-menu", (_event, params) => {
     const { editFlags, isEditable, selectionText } = params;
@@ -76,6 +94,20 @@ const installContextMenu = (window: BrowserWindow) => {
   });
 };
 
+let mainWindow: BrowserWindow | null = null;
+
+const getMainWindow = () => (mainWindow?.isDestroyed() ? null : mainWindow);
+
+// Handlers are global to the process: register them once, not once per window.
+const registerIpc = () => {
+  registerDialogIpc();
+  registerPreferencesIpc();
+  registerHistoryIpc();
+  registerToolsIpc();
+  registerDownloadIpc(getMainWindow);
+  registerUpdatesIpc(getMainWindow);
+};
+
 const createWindow = async () => {
   const window = new BrowserWindow({
     width: 1200,
@@ -92,6 +124,7 @@ const createWindow = async () => {
     },
   });
 
+  mainWindow = window;
   installContextMenu(window);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -106,13 +139,6 @@ const createWindow = async () => {
     }
   });
 
-  registerDialogIpc();
-  registerPreferencesIpc();
-  registerHistoryIpc();
-  registerToolsIpc();
-  registerDownloadIpc(window);
-  registerUpdatesIpc(window);
-
   if (isDev) {
     await window.loadURL(getRendererUrl());
     window.webContents.openDevTools({ mode: "detach" });
@@ -125,6 +151,8 @@ const createWindow = async () => {
 
 app.whenReady().then(async () => {
   installCsp();
+  installEmbedReferrer();
+  registerIpc();
   await createWindow();
 
   app.on("activate", () => {

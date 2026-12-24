@@ -1,4 +1,5 @@
-import { createWriteStream } from "fs";
+import { createHash } from "crypto";
+import { createReadStream, createWriteStream } from "fs";
 import { mkdir } from "fs/promises";
 import { dirname } from "path";
 import { pipeline } from "stream/promises";
@@ -34,8 +35,17 @@ const request = (url: string, redirects = 0): Promise<NodeJS.ReadableStream> =>
     ).on("error", reject);
   });
 
-export const downloadFile = async (url: string, outputPath: string) => {
+const sha256Of = async (filePath: string) => {
+  const hash = createHash("sha256");
+  await pipeline(createReadStream(filePath), hash);
+  return hash.digest("hex");
+};
+
+export const downloadFile = async (url: string, outputPath: string, sha256: string | null = null) => {
   await mkdir(dirname(outputPath), { recursive: true });
   const stream = await request(url);
   await pipeline(stream, createWriteStream(outputPath));
+  if (sha256 && (await sha256Of(outputPath)) !== sha256) {
+    throw new Error(`Checksum mismatch for ${url}`);
+  }
 };
