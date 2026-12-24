@@ -4,7 +4,13 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { YT_DLP_ZIPAPP_NAME, executableName, pickActiveInstall, type ToolInstall } from "../../shared/tool-releases";
+import {
+  YT_DLP_ZIPAPP_NAME,
+  executableName,
+  pickActiveInstall,
+  tarCommand,
+  type ToolInstall,
+} from "../../shared/tool-releases";
 import type { ToolName, ToolStatus, UpdateToolsResult, ToolsStatus } from "../../shared/types";
 import { downloadFile } from "./download-file";
 import { getBundledToolsDirectory, getPlatformKey, getUserToolsDirectory, resolvePython3 } from "./path-service";
@@ -90,15 +96,7 @@ const findExecutable = async (directory: string, hint: string): Promise<string> 
 
 const extractArchive = async (archivePath: string, outputDirectory: string) => {
   await mkdir(outputDirectory, { recursive: true });
-  if (archivePath.endsWith(".zip")) {
-    if (process.platform === "win32") {
-      await execFileAsync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${outputDirectory}' -Force`]);
-      return;
-    }
-    await execFileAsync("unzip", ["-o", archivePath, "-d", outputDirectory]);
-    return;
-  }
-  await execFileAsync("tar", ["-xf", archivePath, "-C", outputDirectory]);
+  await execFileAsync(tarCommand(process.platform, process.env.SystemRoot), ["-xf", archivePath, "-C", outputDirectory]);
 };
 
 // Swap the file in with a rename: an interrupted copy never leaves a broken tool behind,

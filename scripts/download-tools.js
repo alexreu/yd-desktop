@@ -11,7 +11,10 @@ const {
   latestReleaseUrl,
   resolveToolDownload,
   resolveYtDlpZipapp,
+  tarCommand,
 } = require("../electron/shared/tool-releases.ts");
+
+const tar = tarCommand(process.platform, process.env.SystemRoot);
 
 const currentPlatformKey = () => `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`;
 
@@ -114,7 +117,7 @@ const installPython = async (download, targetDirectory) => {
     await downloadFile(download.url, archivePath);
     await mkdir(targetDirectory, { recursive: true });
     // install_only archives extract to a top-level "python/" directory.
-    execFileSync("tar", ["-xzf", archivePath, "-C", targetDirectory], { stdio: "ignore" });
+    execFileSync(tar, ["-xzf", archivePath, "-C", targetDirectory], { stdio: "ignore" });
     await writeFile(versionFile, download.version);
   } finally {
     await rm(tempDirectory, { recursive: true, force: true });
@@ -141,15 +144,7 @@ const findExecutable = (directory, hint) => {
 const extractArchive = (archivePath, outputDirectory) => {
   const { mkdirSync } = require("fs");
   mkdirSync(outputDirectory, { recursive: true });
-  if (archivePath.endsWith(".zip")) {
-    if (process.platform === "win32") {
-      execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${outputDirectory}' -Force`]);
-      return;
-    }
-    execFileSync("unzip", ["-o", archivePath, "-d", outputDirectory], { stdio: "ignore" });
-    return;
-  }
-  execFileSync("tar", ["-xf", archivePath, "-C", outputDirectory], { stdio: "ignore" });
+  execFileSync(tar, ["-xf", archivePath, "-C", outputDirectory], { stdio: "ignore" });
 };
 
 const installTool = async (download, targetDirectory, manifest) => {

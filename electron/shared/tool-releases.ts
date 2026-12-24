@@ -66,6 +66,13 @@ export const latestReleaseUrl = (tool: ToolName) =>
 export const executableName = (tool: ToolName, platformKey: string) =>
   platformKey.startsWith("win32") ? `${tool}.exe` : tool;
 
+/**
+ * Windows 10+ ships a tar that also reads zip files. Its full path matters: Git for Windows
+ * puts another tar in the PATH, which reads neither zip files nor "C:" paths.
+ */
+export const tarCommand = (platform: string, systemRoot = "C:\\Windows") =>
+  platform === "win32" ? `${systemRoot}\\System32\\tar.exe` : "tar";
+
 const toRemoteFile = (asset: ReleaseAsset): RemoteFile => ({
   url: asset.browser_download_url,
   sha256: asset.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1] ?? null,

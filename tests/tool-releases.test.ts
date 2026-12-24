@@ -5,6 +5,7 @@ import {
   pickActiveInstall,
   resolveToolDownload,
   resolveYtDlpZipapp,
+  tarCommand,
   type Release,
 } from "../electron/shared/tool-releases.ts";
 
@@ -86,4 +87,10 @@ test("uses the user's tool only while it is newer than the bundled one", () => {
   assert.equal(pickActiveInstall(older, bundled), bundled);
   assert.equal(pickActiveInstall(older, null), older);
   assert.equal(pickActiveInstall(null, null), null);
+});
+
+test("uses the tar shipped with Windows, whatever the PATH", () => {
+  assert.equal(tarCommand("win32", "D:\\Windows"), "D:\\Windows\\System32\\tar.exe");
+  assert.equal(tarCommand("win32"), "C:\\Windows\\System32\\tar.exe");
+  assert.equal(tarCommand("darwin"), "tar");
 });

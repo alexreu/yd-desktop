@@ -22,6 +22,7 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - Windows et Linux : FFmpeg était livré sans ses bibliothèques, aucune conversion n'aboutissait.
 - macOS : la source de FFmpeg (evermeet.cx) a fermé, ce qui bloquait la fabrication de l'app et la mise à jour des outils.
 - Windows : la mise à jour de yt-dlp n'était pas utilisée par les téléchargements.
+- Windows : l'extraction des outils ne passe plus par PowerShell, qui pouvait échouer sans le signaler.
 - Un outil mis à jour par l'utilisateur ne masque plus une version embarquée plus récente.
 - L'échec d'un outil n'empêche plus la mise à jour de l'autre.
 - macOS : la fenêtre restait vide après fermeture puis réouverture.
