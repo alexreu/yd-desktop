@@ -8,14 +8,14 @@ const { autoUpdater } = pkg;
 let configured = false;
 let lastState: AppUpdateState = { status: "idle" };
 
-const broadcast = (window: BrowserWindow, state: AppUpdateState) => {
+type GetWindow = () => BrowserWindow | null;
+
+const broadcast = (getWindow: GetWindow, state: AppUpdateState) => {
   lastState = state;
-  if (!window.isDestroyed()) {
-    window.webContents.send(ipcChannels.updateStatus, state);
-  }
+  getWindow()?.webContents.send(ipcChannels.updateStatus, state);
 };
 
-export const initAutoUpdater = (window: BrowserWindow) => {
+export const initAutoUpdater = (getWindow: GetWindow) => {
   if (configured) return;
   configured = true;
 
@@ -23,14 +23,14 @@ export const initAutoUpdater = (window: BrowserWindow) => {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = null;
 
-  autoUpdater.on("checking-for-update", () => broadcast(window, { status: "checking" }));
-  autoUpdater.on("update-available", (info) => broadcast(window, { status: "available", version: info.version }));
-  autoUpdater.on("update-not-available", () => broadcast(window, { status: "not-available" }));
+  autoUpdater.on("checking-for-update", () => broadcast(getWindow, { status: "checking" }));
+  autoUpdater.on("update-available", (info) => broadcast(getWindow, { status: "available", version: info.version }));
+  autoUpdater.on("update-not-available", () => broadcast(getWindow, { status: "not-available" }));
   autoUpdater.on("download-progress", (progress) =>
-    broadcast(window, { status: "downloading", percent: Math.round(progress.percent), version: lastState.status === "available" ? lastState.version : "" }),
+    broadcast(getWindow, { status: "downloading", percent: Math.round(progress.percent), version: lastState.status === "available" ? lastState.version : "" }),
   );
-  autoUpdater.on("update-downloaded", (info) => broadcast(window, { status: "downloaded", version: info.version }));
-  autoUpdater.on("error", (error) => broadcast(window, { status: "error", message: error?.message ?? "Update error" }));
+  autoUpdater.on("update-downloaded", (info) => broadcast(getWindow, { status: "downloaded", version: info.version }));
+  autoUpdater.on("error", (error) => broadcast(getWindow, { status: "error", message: error?.message ?? "Update error" }));
 };
 
 // Auto-update only works in a packaged, code-signed build. macOS additionally

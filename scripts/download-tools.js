@@ -1,12 +1,19 @@
+const { createHash } = require("crypto");
 const { createWriteStream, existsSync, readFileSync } = require("fs");
 const { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } = require("fs/promises");
 const { get } = require("https");
 const { tmpdir } = require("os");
-const { basename, join } = require("path");
+const { join } = require("path");
 const { execFileSync } = require("child_process");
+// TypeScript loaded as is: needs Node 22.18+ (built-in type stripping).
+const {
+  YT_DLP_ZIPAPP_NAME,
+  latestReleaseUrl,
+  resolveToolDownload,
+  resolveYtDlpZipapp,
+} = require("../electron/shared/tool-releases.ts");
 
 const currentPlatformKey = () => `${process.platform}-${process.arch === "arm64" ? "arm64" : "x64"}`;
-const executableName = (name, targetKey) => (targetKey.startsWith("win32") ? `${name}.exe` : name);
 
 const githubToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
 
@@ -57,7 +64,7 @@ const request = (url, redirects = 0) =>
     }).on("error", reject);
   });
 
-const downloadFile = async (url, outputPath) => {
+const downloadFile = async (url, outputPath, sha256 = null) => {
   await mkdir(join(outputPath, ".."), { recursive: true });
   const stream = await request(url);
   await new Promise((resolve, reject) => {
@@ -66,27 +73,9 @@ const downloadFile = async (url, outputPath) => {
     file.on("finish", () => file.close(resolve));
     file.on("error", reject);
   });
-};
-
-const findAsset = (release, predicates) => {
-  const asset = release.assets.find((candidate) => predicates.every((predicate) => predicate(candidate)));
-  if (!asset) throw new Error(`No matching asset found in ${release.tag_name}`);
-  return asset;
-};
-
-const getYtDlpDownload = async (targetKey) => {
-  const release = await getJson("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
-  const assetName = targetKey.startsWith("win32") ? "yt-dlp.exe" : targetKey.startsWith("darwin") ? "yt-dlp_macos" : "yt-dlp_linux";
-  const asset = findAsset(release, [(candidate) => candidate.name === assetName]);
-  return { name: "yt-dlp", version: release.tag_name, url: asset.browser_download_url, archive: false, executable: executableName("yt-dlp", targetKey) };
-};
-
-// Generic python zipapp launcher, run through the bundled standalone Python.
-// Starts in ~1s versus ~25s for the PyInstaller standalone binary on macOS.
-const getYtDlpZipappUrl = async () => {
-  const release = await getJson("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest");
-  const asset = release.assets.find((candidate) => candidate.name === "yt-dlp");
-  return asset ? asset.browser_download_url : null;
+  if (sha256 && createHash("sha256").update(readFileSync(outputPath)).digest("hex") !== sha256) {
+    throw new Error(`Checksum mismatch for ${url}`);
+  }
 };
 
 // Standalone CPython (python-build-standalone) so the app runs yt-dlp without
@@ -132,17 +121,6 @@ const installPython = async (download, targetDirectory) => {
   }
 };
 
-const getFfmpegDownload = async (targetKey) => {
-  if (targetKey.startsWith("darwin")) {
-    return { name: "ffmpeg", version: "evermeet-stable", url: "https://evermeet.cx/ffmpeg/getrelease/zip", archive: true, executable: executableName("ffmpeg", targetKey), hint: "ffmpeg" };
-  }
-  const release = await getJson("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest");
-  const asset = targetKey.startsWith("win32")
-    ? findAsset(release, [(candidate) => candidate.name.includes("win64"), (candidate) => candidate.name.includes("gpl"), (candidate) => candidate.name.endsWith(".zip")])
-    : findAsset(release, [(candidate) => candidate.name.includes("linux64"), (candidate) => candidate.name.includes("gpl"), (candidate) => candidate.name.endsWith(".tar.xz")]);
-  return { name: "ffmpeg", version: release.tag_name, url: asset.browser_download_url, archive: true, executable: executableName("ffmpeg", targetKey), hint: executableName("ffmpeg", targetKey) };
-};
-
 const findExecutable = (directory, hint) => {
   const { readdirSync, statSync } = require("fs");
   for (const entry of readdirSync(directory)) {
@@ -180,19 +158,16 @@ const installTool = async (download, targetDirectory, manifest) => {
   if (existsSync(destinationPath) && manifest.tools[download.name]?.version === download.version) return;
 
   const tempDirectory = await mkdtemp(join(tmpdir(), "yd-tools-"));
-  const downloadedFileName = download.archive
-    ? `${download.name}.${download.url.includes("zip") ? "zip" : "tar.xz"}`
-    : basename(download.url.split("?")[0]) || download.executable;
-  const downloadedPath = join(tempDirectory, downloadedFileName);
+  const downloadedPath = join(tempDirectory, download.archive ? `archive.${download.archive}` : download.executable);
 
   try {
     console.log(`Downloading ${download.name} ${download.version}...`);
-    await downloadFile(download.url, downloadedPath);
+    await downloadFile(download.url, downloadedPath, download.sha256);
     const sourcePath = download.archive
       ? (() => {
           const extractDirectory = join(tempDirectory, "extract");
           extractArchive(downloadedPath, extractDirectory);
-          return findExecutable(extractDirectory, download.hint);
+          return findExecutable(extractDirectory, download.executable);
         })()
       : downloadedPath;
 
@@ -204,6 +179,35 @@ const installTool = async (download, targetDirectory, manifest) => {
   }
 };
 
+const run = (command, args) => execFileSync(command, args, { encoding: "utf8", timeout: 120000 }).trim();
+
+// Run what is about to be shipped: a binary with missing libraries must fail the build,
+// not the user's downloads.
+const verifyTools = (targetKey, targetDirectory, manifest) => {
+  if (!targetKey.startsWith(process.platform)) {
+    console.warn(`[verify] Skipped for ${targetKey}: cannot run it on ${process.platform}.`);
+    return;
+  }
+
+  const ffmpeg = join(targetDirectory, manifest.tools.ffmpeg.executable);
+  const python = join(targetDirectory, "python", ...(process.platform === "win32" ? ["python.exe"] : ["bin", "python3"]));
+
+  try {
+    for (const encoder of ["libmp3lame", "aac", "pcm_s16le"]) {
+      run(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", encoder, "-f", "null", "-"]);
+    }
+    console.log(`[verify] ${run(ffmpeg, ["-hide_banner", "-version"]).split("\n")[0]}`);
+    console.log(`[verify] yt-dlp ${run(python, ["-B", join(targetDirectory, YT_DLP_ZIPAPP_NAME), "--version"])}`);
+  } catch (error) {
+    // -86 (EBADARCH): Intel tools on an Apple Silicon machine without Rosetta.
+    if (error.errno === -86) {
+      console.warn(`[verify] Skipped for ${targetKey}: Rosetta is not installed.`);
+      return;
+    }
+    throw error;
+  }
+};
+
 const main = async () => {
   const targetKeys = process.argv.slice(2).filter((value) => value !== "--");
   const targets = targetKeys.length > 0 ? targetKeys : [currentPlatformKey()];
@@ -211,14 +215,14 @@ const main = async () => {
   for (const targetKey of targets) {
     const targetDirectory = join(__dirname, "..", "resources", "tools", targetKey);
     const manifest = { tools: {} };
-    await installTool(await getYtDlpDownload(targetKey), targetDirectory, manifest);
-    await installTool(await getFfmpegDownload(targetKey), targetDirectory, manifest);
+    const ytDlpRelease = await getJson(latestReleaseUrl("yt-dlp"));
+    const ffmpegRelease = await getJson(latestReleaseUrl("ffmpeg"));
+    await installTool(resolveToolDownload("yt-dlp", targetKey, ytDlpRelease), targetDirectory, manifest);
+    await installTool(resolveToolDownload("ffmpeg", targetKey, ffmpegRelease), targetDirectory, manifest);
 
-    const zipappUrl = await getYtDlpZipappUrl();
-    if (zipappUrl) {
-      console.log("Downloading yt-dlp zipapp (fast python launcher)...");
-      await downloadFile(zipappUrl, join(targetDirectory, "yt-dlp.pyz"));
-    }
+    console.log("Downloading yt-dlp zipapp (fast python launcher)...");
+    const zipapp = resolveYtDlpZipapp(ytDlpRelease);
+    await downloadFile(zipapp.url, join(targetDirectory, YT_DLP_ZIPAPP_NAME), zipapp.sha256);
 
     const pythonDownload = await getPythonDownload(targetKey);
     if (pythonDownload) {
@@ -226,6 +230,7 @@ const main = async () => {
     }
 
     await writeFile(join(targetDirectory, "manifest.json"), JSON.stringify(manifest, null, 2));
+    verifyTools(targetKey, targetDirectory, manifest);
     console.log(`Tools installed in ${targetDirectory}`);
   }
 };

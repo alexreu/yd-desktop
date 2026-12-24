@@ -44,6 +44,8 @@ export const ToolsUpdatePrompt = () => {
       toast.error("Mise à jour impossible", {
         description: error instanceof Error ? error.message : "Réessaie plus tard.",
       });
+      // One tool may have been updated even though another failed.
+      await refreshStatus();
     } finally {
       setIsUpdating(false);
     }

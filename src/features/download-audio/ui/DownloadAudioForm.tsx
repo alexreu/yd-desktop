@@ -114,6 +114,8 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
     });
 
     const removeProgress = window.electronAPI.onDownloadProgress(({ percent, playlistIndex: index, playlistCount: count }) => {
+      // Also restores the running state when the window was closed and reopened mid-download.
+      setIsDownloading(true);
       setProgress(percent);
       setPlaylistIndex(index ?? null);
       setPlaylistCount(count ?? null);
@@ -330,7 +332,7 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
             <FormItem>
               <FormLabel>Format audio</FormLabel>
               <FormControl>
-                <RadioGroup onValueChange={field.onChange} defaultValue={field.value} className="grid gap-3 md:grid-cols-3">
+                <RadioGroup onValueChange={field.onChange} value={field.value} className="grid gap-3 md:grid-cols-3">
                   {formatOptions.map((option) => (
                     <label key={option.value} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-secondary/35 p-4 transition-colors hover:bg-secondary/70">
                       <RadioGroupItem value={option.value} className="mt-1" />

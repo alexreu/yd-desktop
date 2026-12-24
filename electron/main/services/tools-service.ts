@@ -1,23 +1,24 @@
 import { existsSync } from "fs";
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
-import { basename, join } from "path";
+import { dirname, join } from "path";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { YT_DLP_ZIPAPP_NAME, executableName, pickActiveInstall, type ToolInstall } from "../../shared/tool-releases";
 import type { ToolName, ToolStatus, UpdateToolsResult, ToolsStatus } from "../../shared/types";
 import { downloadFile } from "./download-file";
-import { getBundledToolsDirectory, getUserToolsDirectory, resolvePython3 } from "./path-service";
-import { getLatestToolDownloads, getLatestYtDlpZipappUrl, type ToolDownload } from "./tool-metadata-service";
-
-export const YT_DLP_ZIPAPP_NAME = "yt-dlp.pyz";
+import { getBundledToolsDirectory, getPlatformKey, getUserToolsDirectory, resolvePython3 } from "./path-service";
+import { getLatestTool, type LatestTool } from "./tool-metadata-service";
 
 const execFileAsync = promisify(execFile);
 
-type ToolManifest = {
-  tools: Record<ToolName, { version: string; executable: string }>;
-};
+const TOOL_NAMES: ToolName[] = ["yt-dlp", "ffmpeg"];
 
-const emptyManifest = (): ToolManifest => ({ tools: {} as ToolManifest["tools"] });
+type ManifestEntry = { version: string; executable: string };
+
+type ToolManifest = {
+  tools: Partial<Record<ToolName, ManifestEntry>>;
+};
 
 const manifestPath = (directory: string) => join(directory, "manifest.json");
 
@@ -25,7 +26,7 @@ const readManifest = async (directory: string): Promise<ToolManifest> => {
   try {
     return JSON.parse(await readFile(manifestPath(directory), "utf8")) as ToolManifest;
   } catch {
-    return emptyManifest();
+    return { tools: {} };
   }
 };
 
@@ -34,61 +35,37 @@ const writeManifest = async (directory: string, manifest: ToolManifest) => {
   await writeFile(manifestPath(directory), JSON.stringify(manifest, null, 2));
 };
 
-const executableName = (tool: ToolName) => {
-  if (tool === "yt-dlp") return process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
-  return process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+const getInstall = async (directory: string, tool: ToolName): Promise<ToolInstall | null> => {
+  const entry = (await readManifest(directory)).tools[tool];
+  const path = join(directory, entry?.executable ?? executableName(tool, getPlatformKey()));
+  return existsSync(path) ? { version: entry?.version ?? null, path } : null;
 };
 
-const getToolPathFrom = async (directory: string, tool: ToolName) => {
-  const manifest = await readManifest(directory);
-  const executable = manifest.tools[tool]?.executable ?? executableName(tool);
-  const toolPath = join(directory, executable);
-  return existsSync(toolPath) ? toolPath : null;
+const getInstalls = async (tool: ToolName) => {
+  const [user, bundled] = await Promise.all([
+    getInstall(getUserToolsDirectory(), tool),
+    getInstall(getBundledToolsDirectory(), tool),
+  ]);
+  return { bundled, active: pickActiveInstall(user, bundled) };
 };
 
-export const getToolPath = async (tool: ToolName) => {
-  const userPath = await getToolPathFrom(getUserToolsDirectory(), tool);
-  if (userPath) return userPath;
-  return getToolPathFrom(getBundledToolsDirectory(), tool);
-};
-
-const getYtDlpZipappPath = (): string | null => {
-  for (const directory of [getUserToolsDirectory(), getBundledToolsDirectory()]) {
-    const candidate = join(directory, YT_DLP_ZIPAPP_NAME);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-};
+export const getToolPath = async (tool: ToolName) => (await getInstalls(tool)).active?.path ?? null;
 
 export type YtDlpInvocation = { command: string; baseArgs: string[] };
 
 /**
- * Pick the fastest available way to run yt-dlp:
- * 1. python3 + bundled zipapp (~1s cold start), when a python3 interpreter exists.
+ * Pick the fastest available way to run the active yt-dlp:
+ * 1. python3 + zipapp (~1s cold start), when a python3 interpreter exists.
  * 2. The standalone binary as a self-contained fallback (slower cold start on macOS).
+ * Both are taken from the same directory, so the version shown is the version run.
  */
 export const getYtDlpInvocation = async (): Promise<YtDlpInvocation | null> => {
-  const python = resolvePython3();
-  if (python) {
-    const zipapp = getYtDlpZipappPath();
-    if (zipapp) return { command: python, baseArgs: [zipapp] };
-  }
-
   const standalone = await getToolPath("yt-dlp");
-  if (standalone) return { command: standalone, baseArgs: [] };
+  if (!standalone) return null;
 
-  return null;
-};
-
-const installYtDlpZipapp = async (targetDirectory: string) => {
-  const url = await getLatestYtDlpZipappUrl();
-  if (!url) return;
-  await downloadFile(url, join(targetDirectory, YT_DLP_ZIPAPP_NAME));
-};
-
-const getInstalledVersion = async (directory: string, tool: ToolName) => {
-  const manifest = await readManifest(directory);
-  return manifest.tools[tool]?.version ?? null;
+  const zipapp = join(dirname(standalone), YT_DLP_ZIPAPP_NAME);
+  const python = existsSync(zipapp) ? resolvePython3() : null;
+  return python ? { command: python, baseArgs: [zipapp] } : { command: standalone, baseArgs: [] };
 };
 
 const findExecutable = async (directory: string, hint: string): Promise<string> => {
@@ -124,73 +101,56 @@ const extractArchive = async (archivePath: string, outputDirectory: string) => {
   await execFileAsync("tar", ["-xf", archivePath, "-C", outputDirectory]);
 };
 
-const installTool = async (download: ToolDownload, targetDirectory: string) => {
+// Swap the file in with a rename: an interrupted copy never leaves a broken tool behind,
+// and macOS kills signed binaries that are overwritten in place.
+const placeFile = async (sourcePath: string, destinationPath: string) => {
+  const stagedPath = `${destinationPath}.new`;
+  await copyFile(sourcePath, stagedPath);
+  if (process.platform !== "win32") await chmod(stagedPath, 0o755);
+  await rename(stagedPath, destinationPath);
+};
+
+const installTool = async ({ download, zipapp }: LatestTool, targetDirectory: string): Promise<ManifestEntry> => {
   await mkdir(targetDirectory, { recursive: true });
   const tempDirectory = await mkdtemp(join(tmpdir(), "yd-tools-"));
-  const downloadedFileName = download.archive
-    ? `${download.name}.${download.url.includes("zip") ? "zip" : "tar.xz"}`
-    : basename(download.url.split("?")[0]) || download.executableName;
-  const downloadedPath = join(tempDirectory, downloadedFileName);
+  const downloadedPath = join(tempDirectory, download.archive ? `archive.${download.archive}` : download.executable);
+  const zipappPath = join(tempDirectory, YT_DLP_ZIPAPP_NAME);
 
   try {
-    await downloadFile(download.url, downloadedPath);
+    await Promise.all([
+      downloadFile(download.url, downloadedPath, download.sha256),
+      zipapp ? downloadFile(zipapp.url, zipappPath, zipapp.sha256) : null,
+    ]);
 
-    const sourcePath = download.archive
-      ? await (async () => {
-          const extractDirectory = join(tempDirectory, "extract");
-          await extractArchive(downloadedPath, extractDirectory);
-          return findExecutable(extractDirectory, download.archiveExecutableHint ?? download.executableName);
-        })()
-      : downloadedPath;
+    const extractDirectory = join(tempDirectory, "extract");
+    if (download.archive) await extractArchive(downloadedPath, extractDirectory);
+    const sourcePath = download.archive ? await findExecutable(extractDirectory, download.executable) : downloadedPath;
 
-    const destinationPath = join(targetDirectory, download.executableName);
-    await copyFile(sourcePath, destinationPath);
-    if (process.platform !== "win32") {
-      await chmod(destinationPath, 0o755);
-    }
+    await placeFile(sourcePath, join(targetDirectory, download.executable));
+    if (zipapp) await placeFile(zipappPath, join(targetDirectory, YT_DLP_ZIPAPP_NAME));
 
-    const manifest = await readManifest(targetDirectory);
-    manifest.tools[download.name] = {
-      version: download.version,
-      executable: download.executableName,
-    };
-    await writeManifest(targetDirectory, manifest);
+    return { version: download.version, executable: download.executable };
   } finally {
     await rm(tempDirectory, { recursive: true, force: true });
   }
 };
 
-const TOOL_NAMES: ToolName[] = ["yt-dlp", "ffmpeg"];
-
 export const checkToolsStatus = async (): Promise<ToolsStatus> => {
-  const userDirectory = getUserToolsDirectory();
-  const bundledDirectory = getBundledToolsDirectory();
-
-  // The latest-version lookup hits the GitHub API and can fail (offline,
-  // firewall, rate limit). Don't let that hide the bundled/installed versions.
-  let latestByName: Partial<Record<ToolName, string>> = {};
-  try {
-    const latestDownloads = await getLatestToolDownloads();
-    latestByName = Object.fromEntries(latestDownloads.map((download) => [download.name, download.version]));
-  } catch {
-    latestByName = {};
-  }
-
   const tools = await Promise.all(
     TOOL_NAMES.map(async (name): Promise<ToolStatus> => {
-      const userVersion = await getInstalledVersion(userDirectory, name);
-      const bundledVersion = await getInstalledVersion(bundledDirectory, name);
-      const path = await getToolPath(name);
-      const activeVersion = userVersion ?? bundledVersion;
-      const latestVersion = latestByName[name] ?? null;
+      const { bundled, active } = await getInstalls(name);
+      // The latest-version lookup hits the GitHub API and can fail (offline,
+      // firewall, rate limit). Don't let that hide the installed versions.
+      const latestVersion = await getLatestTool(name).then(({ download }) => download.version, () => null);
+      const activeVersion = active?.version ?? null;
 
       return {
         name,
-        bundledVersion,
+        bundledVersion: bundled?.version ?? null,
         activeVersion,
         latestVersion,
         needsUpdate: latestVersion !== null && activeVersion !== latestVersion,
-        path,
+        path: active?.path ?? null,
       };
     }),
   );
@@ -198,13 +158,28 @@ export const checkToolsStatus = async (): Promise<ToolsStatus> => {
   return { tools };
 };
 
+const updateTool = async (name: ToolName, targetDirectory: string): Promise<ToolManifest["tools"]> => {
+  const latest = await getLatestTool(name);
+  const { active } = await getInstalls(name);
+  if (active?.version === latest.download.version) return {};
+  return { [name]: await installTool(latest, targetDirectory) };
+};
+
 export const updateTools = async (): Promise<UpdateToolsResult> => {
-  const downloads = await getLatestToolDownloads();
   const targetDirectory = getUserToolsDirectory();
-  await Promise.all([
-    ...downloads.map((download) => installTool(download, targetDirectory)),
-    installYtDlpZipapp(targetDirectory),
-  ]);
-  const status = await checkToolsStatus();
-  return { updated: status.tools };
+  const results = await Promise.allSettled(TOOL_NAMES.map((name) => updateTool(name, targetDirectory)));
+
+  // Record what succeeded even when another tool failed: yt-dlp must stay updatable.
+  const manifest = await readManifest(targetDirectory);
+  const installed = results.map((result) => (result.status === "fulfilled" ? result.value : {}));
+  await writeManifest(targetDirectory, { tools: Object.assign({}, manifest.tools, ...installed) });
+
+  const failures = results.flatMap((result, index) =>
+    result.status === "rejected"
+      ? [`${TOOL_NAMES[index]}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`]
+      : [],
+  );
+  if (failures.length > 0) throw new Error(failures.join(" · "));
+
+  return { updated: (await checkToolsStatus()).tools };
 };

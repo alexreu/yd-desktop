@@ -7,12 +7,15 @@ import { getPreferences, updatePreferences } from "../services/preferences-servi
 import { analyzeUrl } from "../services/url-analysis-service";
 import { parseDownloadAudioInput } from "../validation/download-input";
 
-export const registerDownloadIpc = (window: BrowserWindow) => {
+export const registerDownloadIpc = (getWindow: () => BrowserWindow | null) => {
   const assertAuthorizedSender = (senderId: number) => {
-    if (senderId !== window.webContents.id) {
+    if (senderId !== getWindow()?.webContents.id) {
       throw new Error("Unauthorized download request");
     }
   };
+
+  // The window can be closed (and reopened on macOS) while a download is running.
+  const send = (channel: string, payload: unknown) => getWindow()?.webContents.send(channel, payload);
 
   ipcMain.handle(ipcChannels.downloadAudio, async (event, payload: unknown) => {
     assertAuthorizedSender(event.sender.id);
@@ -36,14 +39,14 @@ export const registerDownloadIpc = (window: BrowserWindow) => {
 
     try {
       const result = await downloadAudio(input, (progress) => {
-        window.webContents.send(ipcChannels.downloadProgress, progress);
+        send(ipcChannels.downloadProgress, progress);
       });
       await addDownloadHistoryItem({ ...baseHistoryItem, status: "completed" });
       const preferences = await getPreferences();
       if (preferences.notificationsEnabled && Notification.isSupported()) {
         new Notification({ title: "Téléchargement terminé", body: input.outputDirectory }).show();
       }
-      window.webContents.send(ipcChannels.downloadComplete, result);
+      send(ipcChannels.downloadComplete, result);
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Download failed";
@@ -52,7 +55,7 @@ export const registerDownloadIpc = (window: BrowserWindow) => {
         status: message === "Download cancelled by user" ? "cancelled" : "failed",
         errorMessage: message,
       });
-      window.webContents.send(ipcChannels.downloadError, message);
+      send(ipcChannels.downloadError, message);
       throw error;
     }
   });
