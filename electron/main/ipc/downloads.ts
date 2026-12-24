@@ -41,7 +41,11 @@ export const registerDownloadIpc = (getWindow: () => BrowserWindow | null) => {
       const result = await downloadAudio(input, (progress) => {
         send(ipcChannels.downloadProgress, progress);
       });
-      await addDownloadHistoryItem({ ...baseHistoryItem, status: "completed" });
+      await addDownloadHistoryItem({
+        ...baseHistoryItem,
+        status: "completed",
+        ...(result.failedCount > 0 ? { errorMessage: `${result.failedCount} en échec : ${result.failureReason}` } : {}),
+      });
       const preferences = await getPreferences();
       if (preferences.notificationsEnabled && Notification.isSupported()) {
         new Notification({ title: "Téléchargement terminé", body: input.outputDirectory }).show();
@@ -50,10 +54,11 @@ export const registerDownloadIpc = (getWindow: () => BrowserWindow | null) => {
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Download failed";
+      const cancelled = message === "Download cancelled by user";
       await addDownloadHistoryItem({
         ...baseHistoryItem,
-        status: message === "Download cancelled by user" ? "cancelled" : "failed",
-        errorMessage: message,
+        status: cancelled ? "cancelled" : "failed",
+        ...(cancelled ? {} : { errorMessage: message }),
       });
       send(ipcChannels.downloadError, message);
       throw error;

@@ -128,7 +128,8 @@ const createWindow = async () => {
   installContextMenu(window);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    // Links can come from the YouTube embed: never hand another scheme to the system.
+    if (url.startsWith("https://")) void shell.openExternal(url);
     return { action: "deny" };
   });
 

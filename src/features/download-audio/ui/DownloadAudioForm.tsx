@@ -120,7 +120,7 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
       setPlaylistIndex(index ?? null);
       setPlaylistCount(count ?? null);
     });
-    const removeComplete = window.electronAPI.onDownloadComplete(({ outputDirectory, downloadedCount, skippedCount }) => {
+    const removeComplete = window.electronAPI.onDownloadComplete(({ outputDirectory, downloadedCount, skippedCount, failedCount, failureReason }) => {
       setIsDownloading(false);
       setIsCancelling(false);
       setProgress(100);
@@ -128,6 +128,13 @@ export const DownloadAudioForm = ({ onHistoryChanged }: DownloadAudioFormProps) 
       setAnalysis(null);
       form.setValue("url", "", { shouldDirty: false, shouldValidate: false });
       onHistoryChanged?.();
+
+      if (failedCount > 0) {
+        toast.warning(`${downloadedCount} téléchargée${downloadedCount > 1 ? "s" : ""}, ${failedCount} en échec`, {
+          description: failureReason,
+        });
+        return;
+      }
 
       if (downloadedCount === 0 && skippedCount > 0) {
         toast.info("Rien de nouveau", {

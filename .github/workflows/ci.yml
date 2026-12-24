@@ -45,3 +45,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run tools:download ${{ runner.os == 'macOS' && 'darwin-arm64 darwin-x64' || '' }}
+
+      - name: Check that yt-dlp can use Electron as its JavaScript runtime
+        run: |
+          node node_modules/electron/install.js
+          node scripts/check-js-runtime.js

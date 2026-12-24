@@ -24,7 +24,7 @@ Built with Electron + React + TypeScript. It bundles [`yt-dlp`](https://github.c
 
 Grab the latest build for your OS from the [**Releases**](https://github.com/alexreu/yd-desktop/releases) page:
 
-- **macOS 12+** — `.dmg` (Intel + Apple Silicon)
+- **macOS 13+** — `.dmg` (Intel + Apple Silicon)
 - **Windows** — `Setup.exe` (installer) or portable `.exe`
 - **Linux** — `.AppImage`
 
@@ -42,7 +42,7 @@ Grab the latest build for your OS from the [**Releases**](https://github.com/ale
 
 ## Tech stack
 
-- **Electron 28**, **React 18**, **TypeScript**
+- **Electron 45**, **React 18**, **TypeScript**
 - **electron-vite** (build), **electron-builder** (packaging)
 - **Tailwind CSS** + **shadcn/ui** (Radix) components
 - **yt-dlp** + **ffmpeg** ([jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg) builds) + **python-build-standalone** (bundled per platform)
