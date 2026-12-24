@@ -24,6 +24,8 @@ export type DownloadResult = {
   outputDirectory: string;
   downloadedCount: number;
   skippedCount: number;
+  failedCount: number;
+  failureReason: string | null;
 };
 
 export type CancelDownloadResult = {

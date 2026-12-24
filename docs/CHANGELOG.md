@@ -4,6 +4,32 @@ Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+### Ajouté
+
+- yt-dlp dispose d'un moteur JavaScript, celui d'Electron, comme YouTube l'exige désormais. Voir [ADR 0002](adr/0002-electron-moteur-javascript.md).
+- Les échecs sont expliqués en français (vidéo privée, indisponible, refus de YouTube, pas de connexion…).
+- Une playlist en partie ratée le dit : nombre de pistes en échec et raison, dans l'app et dans l'historique.
+
+### Modifié
+
+- Electron 28 → 45. macOS 13 minimum.
+- Le M4A est repris tel quel de YouTube au lieu d'être réencodé : plus rapide, fichier plus léger, sans perte.
+- La piste stéréo est préférée à la piste 5.1.
+- Outils de build à jour (Vite 8, electron-vite 6, electron-builder 26).
+
+### Corrigé
+
+- Convertir une vidéo en MP3 ou WAV pouvait effacer le M4A de la même vidéo déjà présent dans le dossier.
+- Le nombre de pistes téléchargées était faux quand aucune conversion n'était nécessaire.
+- Un téléchargement annulé ou raté ne laisse plus de fichiers de travail dans le dossier.
+
+### Sécurité
+
+- Seuls les liens `https` s'ouvrent dans le navigateur.
+- `pnpm audit` : de 188 alertes à 6, toutes dans l'outil de fabrication des installateurs.
+
 ## [1.0.4] - 2026-12-24
 
 ### Ajouté
